@@ -5,7 +5,9 @@ import (
 	"sort"
 	"strconv"
 
-	"smallgo/server/version"
+	"smallgo/server/database"
+
+	"gorm.io/gorm"
 )
 
 // Scope identifies who a config belongs to: the whole installation (system,
@@ -27,6 +29,11 @@ const (
 	TypeInt    ValueType = "int"
 	TypeSelect ValueType = "select"
 )
+
+// appDisplayName is the Chinese name shown to users. The binary is called
+// "bill", but that English identifier must never leak into the UI as the
+// browser/WebView window title.
+const appDisplayName = "账单"
 
 // ConfigDef is the static definition of a registered config key.
 type ConfigDef struct {
@@ -116,9 +123,24 @@ func Validate(def ConfigDef, value string) error {
 }
 
 func init() {
+	// 老库里 site_title 曾被写成英文二进制名（bill），会被当成浏览器与手机
+	// WebView 的窗口标题。这里一次性改回中文显示名；只动还等于旧默认值的行，
+	// 管理员手工改过的标题不覆盖。
+	database.Upgrades = append(database.Upgrades, database.Upgrade{
+		Version: "0.3.0",
+		Name:    "site_title_to_display_name",
+		Upgrade: func(db *gorm.DB) error {
+			return db.Model(&database.SystemConfig{}).
+				Where("key = ? AND value = ?", "site_title", "bill").
+				Update("value", appDisplayName).Error
+		},
+	})
+
 	RegisterConfig(ConfigDef{
 		Key: "site_title", Scope: ScopeSystem, Type: TypeString,
-		Default: version.AppName, Public: true,
+		// 默认值必须是中文显示名，不能用 version.AppName——那是二进制的英文名
+		// （bill），会直接变成浏览器与手机 WebView 的窗口标题。
+		Default: appDisplayName, Public: true,
 		Group: "general", Label: "站点标题",
 		Description: "显示在浏览器标题和页面头部的站点名称",
 	})

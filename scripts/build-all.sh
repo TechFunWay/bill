@@ -35,8 +35,9 @@ fi
 if [ -d docs/screenshots ]; then
   mkdir -p "${BUILD_DIR}/screenshots"
   cp docs/screenshots/*.png "${BUILD_DIR}/screenshots/"
-  (cd "${BUILD_DIR}" && zip -qr "screenshots-${VERSION}.zip" screenshots)
-  echo "Copied screenshots and screenshots-${VERSION}.zip"
+  # 只放目录，不再打 screenshots-<版本>.zip：发行版附件里不需要它
+  # （2026-12-05 用户明确「截图不要弄压缩包，不上传到发行版」）。
+  echo "Copied screenshots"
 fi
 
 PLATFORMS=(

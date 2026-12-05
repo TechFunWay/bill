@@ -67,9 +67,11 @@
 
       <main id="main-content" ref="mainRef" tabindex="-1" class="min-w-0 w-full overflow-x-clip p-3 pb-24 outline-none lg:px-6 lg:py-5 lg:pb-8">
         <!-- 赞赏横幅：管理员可见；已支持当前版本或关闭当前版本后隐藏，升级后重新出现。 -->
-        <div v-if="showDonateBanner" class="mb-4 flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-brand-600 to-brand-800 px-4 py-2.5 text-sm text-white shadow-md">
-          <span>☕ 账单应用免费、无广告、数据都在你自己的设备上。如果它帮到了你，欢迎请站长喝杯咖啡——1 元也是心意，完全自愿，不影响任何功能。</span>
-          <span class="flex shrink-0 items-center gap-2">
+        <div v-if="showDonateBanner" class="mb-3 flex items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-800 px-3 py-2 text-[11px] text-white shadow-md sm:mb-4 sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm">
+          <!-- 手机端只保留一行短文案，完整说明在支持弹窗里；桌面端仍显示完整句子。 -->
+          <span class="min-w-0 truncate sm:hidden">☕ 账单免费无广告，欢迎请站长喝杯咖啡</span>
+          <span class="hidden sm:inline">☕ 账单应用免费、无广告、数据都在你自己的设备上。如果它帮到了你，欢迎请站长喝杯咖啡——1 元也是心意，完全自愿，不影响任何功能。</span>
+          <span class="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button class="underline underline-offset-2 hover:opacity-80" @click="openSupportModal">去赞赏</button>
             <button class="hover:opacity-80" title="关闭" aria-label="关闭赞赏横幅" @click="dismissDonateBanner"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
           </span>
