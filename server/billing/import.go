@@ -708,7 +708,8 @@ func handleConfirmPersonalImport(db *gorm.DB) gin.HandlerFunc {
 				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行未选择有效收支账户", index+1))
 				return
 			}
-			if !validKind(row.Kind) || row.AmountCents <= 0 || row.AmountCents > 999999999999 {
+			// 导入只接受收入与支出；转账是账户之间的内部动作，不能由账单文件凭空生成。
+			if !validFlowKind(row.Kind) || row.AmountCents <= 0 || row.AmountCents > 999999999999 {
 				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行金额或类型无效", index+1))
 				return
 			}

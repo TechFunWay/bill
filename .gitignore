@@ -23,7 +23,12 @@ web/dist/
 server/static/dist/
 
 # Agent / IDE side artifacts (kept out of git)
+.omo/
+.mimocode/
+.playwright-mcp/
 memory/
+.claude/*
+!.claude/skills/
 .opencode/
 
 # Build output
@@ -158,3 +163,4 @@ tmp/*
 !tmp/.gitkeep
 
 # AI 工具本地目录
+.zcode/

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # 多平台（linux/amd64 + linux/arm64）合并镜像。
 #
-# 默认只导出本地 OCI 归档（release/v<版本>/techfunway-bill-v<版本>-multiarch.oci.tar），
+# 默认只导出本地 OCI 归档（release/v<版本>/techfunway-bill-v<版本>-docker-multiarch.oci.tar），
 # 随发行目录分发，不碰 registry。PUSH=1（或 --push）时额外把同一份合并 manifest 推到
 # Docker Hub（techfunways/bill 的 v<版本> 与 latest 两个 tag），需已 docker login。
 #
@@ -30,7 +30,7 @@ IMAGE_NAME="techfunways/bill"
 BUILDER_NAME="${BUILDER_NAME:-techfunway-bill-multiarch}"
 VERSION="$(cat VERSION | tr -d '\n')"
 RELEASE_DIR="${ROOT_DIR}/release/${VERSION}"
-OCI_FILE="${RELEASE_DIR}/${APP_NAME}-${VERSION}-multiarch.oci.tar"
+OCI_FILE="${RELEASE_DIR}/${APP_NAME}-${VERSION}-docker-multiarch.oci.tar"
 SERVICE_PORT="8907"
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -163,7 +163,7 @@ docker buildx build \
   "${CONTEXT_DIR}"
 
 echo "Multi-platform OCI image archive completed: ${OCI_FILE}"
-echo "Load it on a target with: docker load -i ${APP_NAME}-${VERSION}-multiarch.oci.tar"
+echo "Load it on a target with: docker load -i ${APP_NAME}-${VERSION}-docker-multiarch.oci.tar"
 
 # PUSH=1：把同一份多平台合并 manifest 推到 Docker Hub（需已 docker login）
 if [ "${PUSH}" = "1" ]; then

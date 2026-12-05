@@ -1,6 +1,8 @@
 import request from './request'
 
 export type BillKind = 'expense' | 'income'
+/** 个人账单多了「转账」：账户之间搬钱，不计收支、不参与分类。 */
+export type PersonalKind = BillKind | 'transfer'
 export type PersonalAccountType = 'bank_card' | 'wechat' | 'alipay'
 export type BankCardKind = 'debit' | 'credit'
 
@@ -18,9 +20,12 @@ export interface PersonalTransaction {
   ledger_id: number
   ledger_name?: string
   account_id: number
+  /** 转账时表示转入账户，收支账单为 0。 */
+  target_account_id?: number
   account_name?: string
   account_type?: PersonalAccountType
-  kind: BillKind
+  target_account_name?: string
+  kind: PersonalKind
   amount_cents: number
   category: string
   note: string
@@ -39,6 +44,10 @@ export interface PersonalAccount {
   institution: string
   identifier: string
   card_kind?: BankCardKind
+  /** 信用卡账单日，0 表示未设置。 */
+  billing_day?: number
+  /** 信用卡还款日，0 表示未设置。 */
+  due_day?: number
   opening_balance_cents?: number
   balance_cents?: number
   archived: boolean
@@ -54,7 +63,22 @@ export interface PersonalAccountPayload {
   identifier: string
   card_kind?: BankCardKind
   card_number?: string
+  billing_day?: number
+  due_day?: number
   opening_balance_cents?: number
+}
+
+export interface CardReminder {
+  account_id: number
+  account_name: string
+  institution: string
+  identifier: string
+  billing_day: number
+  due_day: number
+  due_date: string
+  days_left: number
+  unpaid_cents: number
+  overdue: boolean
 }
 
 export interface PersonalAccountOptions {
@@ -250,7 +274,8 @@ export interface LedgerDetail {
 export interface PersonalPayload {
   ledger_id: number
   account_id: number
-  kind: BillKind
+  target_account_id?: number
+  kind: PersonalKind
   amount_cents: number
   category: string
   note: string
@@ -284,6 +309,7 @@ export const billingApi = {
   personalImportConfirm: (data: PersonalImportConfirmPayload) => request.post('/api/billing/personal/import', data),
   personalAccounts: (includeArchived = false) => request.get('/api/billing/personal/accounts', { params: includeArchived ? { include_archived: true } : {} }),
   personalAccountOptions: () => request.get('/api/billing/personal/account-options'),
+  personalAccountReminders: () => request.get('/api/billing/personal/accounts/reminders'),
   personalAccountCreate: (data: PersonalAccountPayload) => request.post('/api/billing/personal/accounts', data),
   personalAccountUpdate: (id: number, data: PersonalAccountPayload) => request.put(`/api/billing/personal/accounts/${id}`, data),
   personalAccountArchive: (id: number) => request.delete(`/api/billing/personal/accounts/${id}`),

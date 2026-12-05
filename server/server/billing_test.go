@@ -273,6 +273,91 @@ func TestPersonalLedgersCategoriesTagsAndLegacyMigration(t *testing.T) {
 	}
 }
 
+func TestPersonalTransferAndCreditCardReminder(t *testing.T) {
+	r, _, _ := setupTestRouter(t)
+	token := registerUser(t, r, "transfer-alice", "secret123")
+
+	debit := doJSON(r, http.MethodPost, "/api/billing/personal/accounts", token, map[string]interface{}{"type": "bank_card", "name": "还款储蓄卡", "institution": "招商银行", "card_kind": "debit", "opening_balance_cents": 100000})
+	debitID := uint(billingData(t, debit.Code, debit.Body.String())["id"].(float64))
+	credit := doJSON(r, http.MethodPost, "/api/billing/personal/accounts", token, map[string]interface{}{"type": "bank_card", "name": "账单信用卡", "institution": "中国银行", "card_kind": "credit", "billing_day": 5, "due_day": 23})
+	creditData := billingData(t, credit.Code, credit.Body.String())
+	creditID := uint(creditData["id"].(float64))
+	if creditData["billing_day"].(float64) != 5 || creditData["due_day"].(float64) != 23 {
+		t.Fatalf("credit card days not saved: %s", credit.Body.String())
+	}
+	if got := doJSON(r, http.MethodPost, "/api/billing/personal/accounts", token, map[string]interface{}{"type": "bank_card", "name": "错误日期卡", "institution": "中国银行", "card_kind": "credit", "billing_day": 32, "due_day": 23}).Code; got != http.StatusBadRequest {
+		t.Fatalf("out-of-range billing day = %d, want 400", got)
+	}
+
+	expense := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": creditID, "kind": "expense", "amount_cents": 30000, "category": "餐饮", "occurred_at": time.Now().Format("2006-01-02T15:04")})
+	if expense.Code != http.StatusOK {
+		t.Fatalf("create expense: %d %s", expense.Code, expense.Body.String())
+	}
+
+	if got := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": debitID, "kind": "transfer", "amount_cents": 10000}).Code; got != http.StatusBadRequest {
+		t.Fatalf("transfer to the same account = %d, want 400", got)
+	}
+	transfer := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": creditID, "kind": "transfer", "amount_cents": 10000, "note": "还信用卡"})
+	transferData := billingData(t, transfer.Code, transfer.Body.String())
+	if transferData["target_account_name"] != "账单信用卡" || transferData["category"] != "账户转账" {
+		t.Fatalf("transfer response missing relations: %s", transfer.Body.String())
+	}
+
+	// 转账不计入收支统计，但会改变两个账户的结余。
+	stats := doJSON(r, http.MethodGet, "/api/billing/personal/stats", token, nil)
+	summary := billingData(t, stats.Code, stats.Body.String())["summary"].(map[string]interface{})
+	if summary["expense_cents"].(float64) != 30000 || summary["income_cents"].(float64) != 0 || summary["count"].(float64) != 1 {
+		t.Fatalf("transfer leaked into stats: %s", stats.Body.String())
+	}
+	accounts := doJSON(r, http.MethodGet, "/api/billing/personal/accounts", token, nil)
+	var accountList []map[string]interface{}
+	if err := json.Unmarshal(accounts.Body.Bytes(), &struct {
+		Data *[]map[string]interface{} `json:"data"`
+	}{Data: &accountList}); err != nil {
+		t.Fatal(err)
+	}
+	balances := map[string]float64{}
+	for _, item := range accountList {
+		balances[item["name"].(string)] = item["balance_cents"].(float64)
+	}
+	if balances["还款储蓄卡"] != 90000 || balances["账单信用卡"] != -20000 {
+		t.Fatalf("unexpected balances after transfer: %#v", balances)
+	}
+
+	reminders := doJSON(r, http.MethodGet, "/api/billing/personal/accounts/reminders", token, nil)
+	if reminders.Code != http.StatusOK {
+		t.Fatalf("reminders: %d %s", reminders.Code, reminders.Body.String())
+	}
+	var reminderList []map[string]interface{}
+	if err := json.Unmarshal(reminders.Body.Bytes(), &struct {
+		Data *[]map[string]interface{} `json:"data"`
+	}{Data: &reminderList}); err != nil {
+		t.Fatal(err)
+	}
+	if len(reminderList) != 1 {
+		t.Fatalf("reminder count = %d, want 1: %s", len(reminderList), reminders.Body.String())
+	}
+	if reminderList[0]["account_name"] != "账单信用卡" || reminderList[0]["unpaid_cents"].(float64) != 20000 {
+		t.Fatalf("unexpected reminder: %#v", reminderList[0])
+	}
+
+	// 再转账 20000 把本期欠款还清后，提醒应该消失。
+	repaid := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": creditID, "kind": "transfer", "amount_cents": 20000})
+	if repaid.Code != http.StatusOK {
+		t.Fatalf("second transfer: %d %s", repaid.Code, repaid.Body.String())
+	}
+	settled := doJSON(r, http.MethodGet, "/api/billing/personal/accounts/reminders", token, nil)
+	var settledList []map[string]interface{}
+	if err := json.Unmarshal(settled.Body.Bytes(), &struct {
+		Data *[]map[string]interface{} `json:"data"`
+	}{Data: &settledList}); err != nil {
+		t.Fatal(err)
+	}
+	if len(settledList) != 0 {
+		t.Fatalf("settled card still reminds: %s", settled.Body.String())
+	}
+}
+
 func TestSharedLedgerArchiveRestorePaginationAndInvitations(t *testing.T) {
 	r, db, _ := setupTestRouter(t)
 	aliceToken := registerUser(t, r, "alice", "secret123")

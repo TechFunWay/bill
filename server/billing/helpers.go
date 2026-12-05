@@ -70,7 +70,25 @@ type transferView struct {
 }
 
 func validKind(kind string) bool {
+	return kind == KindExpense || kind == KindIncome || kind == KindTransfer
+}
+
+// validFlowKind only accepts income and expense. Category definitions and any
+// aggregate that reports money actually earned or spent must use it so the
+// internal transfer kind never leaks into income/expense semantics.
+func validFlowKind(kind string) bool {
 	return kind == KindExpense || kind == KindIncome
+}
+
+func kindLabel(kind string) string {
+	switch kind {
+	case KindIncome:
+		return "收入"
+	case KindTransfer:
+		return "转账"
+	default:
+		return "支出"
+	}
 }
 
 func cleanText(value string, max int) string {

@@ -87,6 +87,7 @@ func setupRoutes(api *gin.RouterGroup, db *gorm.DB) {
 	group.POST("/personal/import", handleConfirmPersonalImport(db))
 	group.GET("/personal/accounts", handleListPersonalAccounts(db))
 	group.GET("/personal/account-options", handlePersonalAccountOptions())
+	group.GET("/personal/accounts/reminders", handleCardReminders(db))
 	group.POST("/personal/accounts", handleCreatePersonalAccount(db))
 	group.PUT("/personal/accounts/:id", handleUpdatePersonalAccount(db))
 	group.DELETE("/personal/accounts/:id", handleArchivePersonalAccount(db))

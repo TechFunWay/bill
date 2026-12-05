@@ -3,7 +3,7 @@
     <Transition name="modal">
       <div v-if="modelValue" class="fixed inset-0 z-50 flex items-center justify-center" @click.self="handleCancel">
         <div class="absolute inset-0 bg-black bg-opacity-50"></div>
-        <div class="relative bg-surface text-foreground rounded-2xl shadow-xl p-6 w-full max-w-sm mx-4">
+        <div class="relative dialog-panel p-6 w-full max-w-sm mx-4">
           <h3 class="text-lg font-bold text-foreground mb-2">{{ title }}</h3>
           <p class="text-sm text-muted-foreground mb-6">{{ message }}</p>
           <div class="flex space-x-3">

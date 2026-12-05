@@ -5,6 +5,16 @@ import "time"
 const (
 	KindExpense = "expense"
 	KindIncome  = "income"
+	// KindTransfer records money moving between two accounts owned by the same
+	// user (for example paying a credit card bill from a debit card). It is not
+	// income or expense: it lowers the source account and raises the target
+	// account, so it never enters income/expense statistics.
+	KindTransfer = "transfer"
+
+	// TransferCategory is the fixed category of a transfer. Transfers reuse the
+	// personal_transactions table so ledger, tag and attachment handling stays
+	// unchanged, but they carry no user category of their own.
+	TransferCategory = "账户转账"
 
 	MemberOwner   = "owner"
 	MemberRegular = "member"
@@ -30,6 +40,9 @@ type PersonalTransaction struct {
 	UserID      uint             `gorm:"not null;index:idx_personal_user_time" json:"user_id"`
 	LedgerID    uint             `gorm:"not null;default:0;index:idx_personal_ledger_time" json:"ledger_id"`
 	AccountID   uint             `gorm:"not null;default:0;index" json:"account_id"`
+	// TargetAccountID is only set for KindTransfer: the account that receives
+	// the money. AccountID stays the account the money leaves.
+	TargetAccountID uint       `gorm:"not null;default:0;index" json:"target_account_id"`
 	Kind        string           `gorm:"size:16;not null;index" json:"kind"`
 	AmountCents int64            `gorm:"not null" json:"amount_cents"`
 	Category    string           `gorm:"size:64;not null;index" json:"category"`
@@ -42,6 +55,7 @@ type PersonalTransaction struct {
 	LedgerName  string           `gorm:"-" json:"ledger_name"`
 	AccountName string           `gorm:"-" json:"account_name"`
 	AccountType string           `gorm:"-" json:"account_type"`
+	TargetAccountName string     `gorm:"-" json:"target_account_name"`
 	Tags        []PersonalTag    `gorm:"many2many:personal_transaction_tags;joinForeignKey:TransactionID;joinReferences:TagID" json:"tags"`
 	Attachments []BillAttachment `gorm:"-" json:"attachments"`
 }
@@ -61,6 +75,11 @@ type PersonalAccount struct {
 	Identifier          string    `gorm:"size:64" json:"identifier"`
 	CardKind            string    `gorm:"size:16;not null;default:''" json:"card_kind"`
 	CardFingerprint     *string   `gorm:"size:64;uniqueIndex:idx_personal_account_user_card" json:"-"`
+	// BillingDay is the statement day of a credit card (1-31, 0 = not set).
+	// DueDay is the repayment day of that statement (1-31, 0 = not set). Both
+	// only apply to credit cards and feed the repayment reminder.
+	BillingDay          int       `gorm:"not null;default:0" json:"billing_day"`
+	DueDay              int       `gorm:"not null;default:0" json:"due_day"`
 	OpeningBalanceCents int64     `gorm:"not null;default:0" json:"opening_balance_cents"`
 	Archived            bool      `gorm:"not null;default:false;index" json:"archived"`
 	TransactionCount    int64     `gorm:"-" json:"transaction_count"`

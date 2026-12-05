@@ -20,6 +20,8 @@ import (
 type personalRequest struct {
 	LedgerID    uint                   `json:"ledger_id"`
 	AccountID   uint                   `json:"account_id"`
+	// TargetAccountID 只在转账时使用，表示资金转入的账户。
+	TargetAccountID uint               `json:"target_account_id"`
 	TagIDs      []uint                 `json:"tag_ids"`
 	Kind        string                 `json:"kind"`
 	AmountCents int64                  `json:"amount_cents"`
@@ -102,6 +104,12 @@ func loadPersonalRelations(db *gorm.DB, items []PersonalTransaction) error {
 				items[i].AccountType = account.Type
 			}
 		}
+		if items[i].TargetAccountID > 0 {
+			var target PersonalAccount
+			if err := db.Select("id, name").First(&target, items[i].TargetAccountID).Error; err == nil {
+				items[i].TargetAccountName = target.Name
+			}
+		}
 		items[i].Attachments = attachments[items[i].ID]
 	}
 	return nil
@@ -134,6 +142,20 @@ func personalCategoryExists(db *gorm.DB, userID uint, kind, name string) (bool, 
 	return count > 0, err
 }
 
+// validateTransferTarget checks the receiving account of a transfer. It returns
+// nil for non-transfer kinds so callers can branch on it, and it reuses the
+// ownership check to keep a user from crediting somebody else's account.
+func validateTransferTarget(db *gorm.DB, item PersonalTransaction) (*PersonalAccount, error) {
+	if item.Kind != KindTransfer {
+		return nil, nil
+	}
+	target, err := ownedPersonalAccount(db, item.UserID, item.TargetAccountID, true)
+	if err != nil {
+		return nil, errors.New("请选择有效的转入账户")
+	}
+	return &target, nil
+}
+
 func validatePersonalRequest(req personalRequest) (PersonalTransaction, error) {
 	if !validKind(req.Kind) || req.AmountCents <= 0 || req.AmountCents > 999999999999 {
 		return PersonalTransaction{}, errInvalid
@@ -142,21 +164,36 @@ func validatePersonalRequest(req personalRequest) (PersonalTransaction, error) {
 		return PersonalTransaction{}, errors.New("请选择收支账户")
 	}
 	category := cleanText(req.Category, 64)
-	if category == "" {
-		return PersonalTransaction{}, errors.New("请选择分类")
+	if req.Kind == KindTransfer {
+		// 转账没有用户分类，固定成「账户转账」，避免与收支分类混在一起。
+		if req.TargetAccountID == 0 {
+			return PersonalTransaction{}, errors.New("请选择转入账户")
+		}
+		if req.TargetAccountID == req.AccountID {
+			return PersonalTransaction{}, errors.New("转出与转入账户不能相同")
+		}
+		category = TransferCategory
+	} else {
+		if category == "" {
+			return PersonalTransaction{}, errors.New("请选择分类")
+		}
+		if req.TargetAccountID != 0 {
+			return PersonalTransaction{}, errInvalid
+		}
 	}
 	occurredAt, err := parseOccurredAt(req.OccurredAt)
 	if err != nil {
 		return PersonalTransaction{}, errors.New("发生时间格式不正确")
 	}
 	return PersonalTransaction{
-		LedgerID:    req.LedgerID,
-		AccountID:   req.AccountID,
-		Kind:        req.Kind,
-		AmountCents: req.AmountCents,
-		Category:    category,
-		Note:        cleanText(req.Note, 500),
-		OccurredAt:  occurredAt,
+		LedgerID:        req.LedgerID,
+		AccountID:       req.AccountID,
+		TargetAccountID: req.TargetAccountID,
+		Kind:            req.Kind,
+		AmountCents:     req.AmountCents,
+		Category:        category,
+		Note:            cleanText(req.Note, 500),
+		OccurredAt:      occurredAt,
 	}, nil
 }
 
@@ -217,14 +254,21 @@ func handleCreatePersonal(db *gorm.DB) gin.HandlerFunc {
 			respondPersonalError(c, err, "请选择有效的收支账户")
 			return
 		}
-		categoryExists, err := personalCategoryExists(db, item.UserID, item.Kind, item.Category)
+		targetAccount, err := validateTransferTarget(db, item)
 		if err != nil {
-			response.ErrorInternal(c, "校验分类失败")
+			response.ErrorBadRequest(c, err.Error())
 			return
 		}
-		if !categoryExists {
-			response.ErrorBadRequest(c, "请选择有效的分类")
-			return
+		if item.Kind != KindTransfer {
+			categoryExists, err := personalCategoryExists(db, item.UserID, item.Kind, item.Category)
+			if err != nil {
+				response.ErrorInternal(c, "校验分类失败")
+				return
+			}
+			if !categoryExists {
+				response.ErrorBadRequest(c, "请选择有效的分类")
+				return
+			}
 		}
 		tags, err := personalTags(db, item.UserID, req.TagIDs)
 		if err != nil {
@@ -256,6 +300,9 @@ func handleCreatePersonal(db *gorm.DB) gin.HandlerFunc {
 		item.LedgerName = ledger.Name
 		item.AccountName = account.Name
 		item.AccountType = account.Type
+		if targetAccount != nil {
+			item.TargetAccountName = targetAccount.Name
+		}
 		audit.Log(db, c, "personal_transaction_create", "personal_transaction", item.ID, "新增个人账单")
 		response.Success(c, item)
 	}
@@ -301,14 +348,22 @@ func handleUpdatePersonal(db *gorm.DB) gin.HandlerFunc {
 			respondPersonalError(c, err, "请选择有效的收支账户")
 			return
 		}
-		categoryExists, err := personalCategoryExists(db, c.GetUint("userID"), item.Kind, item.Category)
+		item.UserID = c.GetUint("userID")
+		targetAccount, err := validateTransferTarget(db, item)
 		if err != nil {
-			response.ErrorInternal(c, "校验分类失败")
+			response.ErrorBadRequest(c, err.Error())
 			return
 		}
-		if !categoryExists && (item.Kind != existing.Kind || item.Category != existing.Category) {
-			response.ErrorBadRequest(c, "请选择有效的分类")
-			return
+		if item.Kind != KindTransfer {
+			categoryExists, err := personalCategoryExists(db, c.GetUint("userID"), item.Kind, item.Category)
+			if err != nil {
+				response.ErrorInternal(c, "校验分类失败")
+				return
+			}
+			if !categoryExists && (item.Kind != existing.Kind || item.Category != existing.Category) {
+				response.ErrorBadRequest(c, "请选择有效的分类")
+				return
+			}
 		}
 		tags, err := personalTags(db, c.GetUint("userID"), req.TagIDs)
 		if err != nil {
@@ -325,9 +380,10 @@ func handleUpdatePersonal(db *gorm.DB) gin.HandlerFunc {
 		}
 		if err := db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Model(&existing).Updates(map[string]interface{}{
-				"ledger_id":  item.LedgerID,
-				"account_id": item.AccountID,
-				"kind":       item.Kind, "amount_cents": item.AmountCents, "category": item.Category,
+				"ledger_id":         item.LedgerID,
+				"account_id":        item.AccountID,
+				"target_account_id": item.TargetAccountID,
+				"kind":              item.Kind, "amount_cents": item.AmountCents, "category": item.Category,
 				"note": item.Note, "occurred_at": item.OccurredAt,
 			}).Error; err != nil {
 				return err
@@ -348,6 +404,9 @@ func handleUpdatePersonal(db *gorm.DB) gin.HandlerFunc {
 		existing.LedgerName = ledger.Name
 		existing.AccountName = account.Name
 		existing.AccountType = account.Type
+		if targetAccount != nil {
+			existing.TargetAccountName = targetAccount.Name
+		}
 		attachmentMap, err := loadBillAttachments(db, attachmentTypePersonal, []uint{existing.ID})
 		if err != nil {
 			response.ErrorInternal(c, "更新账单失败")
@@ -389,7 +448,8 @@ func handleDeletePersonal(db *gorm.DB) gin.HandlerFunc {
 }
 
 func personalStatsForLedger(db *gorm.DB, userID uint, start, end string, ledgerID uint) (statsSummary, []categoryStat, []monthlyStat, error) {
-	base := db.Model(&PersonalTransaction{}).Where("user_id = ?", userID)
+	// 转账只是账户之间搬钱，既不是收入也不是支出，统计口径一律排除。
+	base := db.Model(&PersonalTransaction{}).Where("user_id = ? AND kind <> ?", userID, KindTransfer)
 	if ledgerID > 0 {
 		base = base.Where("ledger_id = ?", ledgerID)
 	}
@@ -433,6 +493,7 @@ func personalStatsForLedger(db *gorm.DB, userID uint, start, end string, ledgerI
 		Total int64
 	}
 	trendQuery := db.Model(&PersonalTransaction{}).Where("user_id = ? AND occurred_at >= ?", userID, since)
+	trendQuery = trendQuery.Where("kind <> ?", KindTransfer)
 	if ledgerID > 0 {
 		trendQuery = trendQuery.Where("ledger_id = ?", ledgerID)
 	}
@@ -492,7 +553,7 @@ type weekdayStat struct {
 }
 
 func applyStatsRange(query *gorm.DB, userID uint, start, end string, ledgerID uint) *gorm.DB {
-	query = query.Where("personal_transactions.user_id = ?", userID)
+	query = query.Where("personal_transactions.user_id = ? AND personal_transactions.kind <> ?", userID, KindTransfer)
 	if ledgerID > 0 {
 		query = query.Where("personal_transactions.ledger_id = ?", ledgerID)
 	}
@@ -656,18 +717,19 @@ func handleExportPersonal(db *gorm.DB) gin.HandlerFunc {
 		defer writer.Flush()
 		_ = writer.Write([]string{"日期", "账本", "收支账户", "类型", "分类", "标签", "金额", "备注"})
 		for _, item := range items {
-			kind := "支出"
-			if item.Kind == KindIncome {
-				kind = "收入"
-			}
+			kind := kindLabel(item.Kind)
 			tagNames := make([]string, 0, len(item.Tags))
 			for _, tag := range item.Tags {
 				tagNames = append(tagNames, tag.Name)
 			}
+			accountName := item.AccountName
+			if item.Kind == KindTransfer && item.TargetAccountName != "" {
+				accountName = item.AccountName + " → " + item.TargetAccountName
+			}
 			_ = writer.Write([]string{
 				item.OccurredAt.Format("2006-01-02 15:04"),
 				item.LedgerName,
-				item.AccountName,
+				accountName,
 				kind,
 				item.Category,
 				strings.Join(tagNames, "、"),

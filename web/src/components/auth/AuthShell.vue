@@ -1,11 +1,12 @@
 <template>
-  <div class="relative min-h-dvh overflow-hidden bg-[#11121a] text-white">
-    <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+  <div class="auth-root relative min-h-dvh bg-[#11121a] text-white">
+    <!-- 背景独立裁切；手机端根容器放开滚动，避免光斑撑出横向滚动条。 -->
+    <div class="bg-stack pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       <div class="absolute -right-56 -top-56 h-[34rem] w-[34rem] rounded-full border-[6rem] border-[#ff8969]/10"></div>
       <div class="auth-grid absolute inset-0 opacity-25"></div>
     </div>
-    <main class="relative z-10 flex min-h-dvh items-center justify-center px-5 py-10 sm:px-8">
-      <div class="grid w-full max-w-5xl items-center gap-12 lg:grid-cols-[1fr_28rem]">
+    <main class="auth-content relative z-10 flex min-h-dvh items-center justify-center px-4 py-4 sm:px-8 sm:py-10">
+      <div class="grid w-full max-w-5xl items-center gap-6 sm:gap-12 lg:grid-cols-[1fr_28rem]">
         <section class="hidden lg:block">
           <div class="flex items-center gap-3">
             <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#ff8969] text-[#1d2246] shadow-[0_16px_40px_-12px_rgba(255,137,105,.4)]">
@@ -29,18 +30,18 @@
             </div>
           </div>
         </section>
-        <section>
-          <div class="mb-6 flex items-center justify-center gap-3 lg:hidden">
-            <span class="flex h-11 w-11 items-center justify-center rounded-full bg-[#ff8969] text-[#1d2246]"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"/></svg></span>
-            <div><div class="font-display text-xl font-extrabold">账单</div><div class="font-mono text-[9px] uppercase tracking-[0.18em] text-white/35">Bill Ledger</div></div>
+        <section class="mx-auto w-full max-w-[26rem] sm:max-w-none">
+          <div class="mb-3 flex items-center justify-center gap-2 sm:mb-6 sm:gap-3 lg:hidden">
+            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[#ff8969] text-[#1d2246] sm:h-11 sm:w-11"><svg class="h-4 w-4 sm:h-5 sm:w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"/></svg></span>
+            <div><div class="font-display text-base font-extrabold sm:text-xl">账单</div><div class="font-mono text-[8px] uppercase tracking-[0.16em] text-white/35 sm:text-[9px] sm:tracking-[0.18em]">Bill Ledger</div></div>
           </div>
-          <div class="rounded-[1.75rem] border border-white/10 bg-[#1b1d2a]/90 p-6 shadow-2xl backdrop-blur-xl sm:p-9">
-            <p class="font-mono text-[10px] uppercase tracking-[0.16em] text-[#ff9b80]">Secure access</p>
-            <h2 class="mt-2 font-display text-2xl font-extrabold tracking-tight">{{ title }}</h2>
-            <p v-if="subtitle" class="mt-2 text-sm text-white/45">{{ subtitle }}</p>
-            <div class="mt-7"><slot /></div>
+          <div class="rounded-2xl border border-white/10 bg-[#1b1d2a]/90 p-4 shadow-2xl sm:rounded-[1.75rem] sm:p-9 sm:backdrop-blur-xl">
+            <p class="font-mono text-[9px] uppercase tracking-[0.14em] text-[#ff9b80] sm:text-[10px] sm:tracking-[0.16em]">Secure access</p>
+            <h2 class="mt-1 font-display text-lg font-extrabold tracking-tight sm:mt-2 sm:text-2xl">{{ title }}</h2>
+            <p v-if="subtitle" class="mt-1 text-[11px] leading-4 text-white/45 sm:mt-2 sm:text-sm sm:leading-normal">{{ subtitle }}</p>
+            <div class="mt-4 sm:mt-7"><slot /></div>
           </div>
-          <div v-if="$slots.footer" class="mt-6 text-center text-sm text-white/45"><slot name="footer" /></div>
+          <div v-if="$slots.footer" class="mt-3 text-center text-xs text-white/45 sm:mt-6 sm:text-sm"><slot name="footer" /></div>
         </section>
       </div>
     </main>
@@ -57,6 +58,19 @@ const benefits = [
 </script>
 
 <style scoped>
+.auth-root,
+.auth-content {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* 手机端停背景纹理并允许键盘弹起时滚动；桌面端保留完整玻璃特效。 */
+@media (max-width: 640px) {
+  .auth-root { overflow: visible; }
+  .auth-content { justify-content: flex-start; }
+  .auth-grid { display: none; }
+}
+
 .auth-grid {
   background-image: linear-gradient(rgba(255, 137, 105, .08) 1px, transparent 1px);
   background-size: 100% 32px;

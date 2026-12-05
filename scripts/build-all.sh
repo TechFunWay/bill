@@ -49,7 +49,10 @@ PLATFORMS=(
 
 for PLATFORM in "${PLATFORMS[@]}"; do
   IFS="/" read -r GOOS GOARCH <<< "$PLATFORM"
-  OUTPUT_NAME="${PACKAGE_PREFIX}-${VERSION}-${GOOS}-${GOARCH}"
+  # 产物文件名里的系统名：Go 的 GOOS 叫 darwin，但用户只认 macos，
+  # 产物一律写成 macos（2026-12-02 用户定调，全部应用统一）。
+  LABEL="${GOOS/darwin/macos}"
+  OUTPUT_NAME="${PACKAGE_PREFIX}-${VERSION}-${LABEL}-${GOARCH}"
   BINARY_NAME="${APP_NAME}-${GOOS}-${GOARCH}"
 
   echo "Building ${OUTPUT_NAME}..."
@@ -128,5 +131,11 @@ fi
 echo "Copied docker-compose.yml and docker-compose.latest.yml"
 
 find "${BUILD_DIR}" -name '.DS_Store' -delete 2>/dev/null || true
+
+# 目录说明：告诉用户每个文件是什么、哪个能装飞牛（2026-12-02 实测有用户
+# 把 docker-multiarch.oci.tar 当飞牛安装包导入，报「格式错误」）。
+if [ -f "${ROOT_DIR}/scripts/RELEASE-README.txt" ]; then
+  cp "${ROOT_DIR}/scripts/RELEASE-README.txt" "${BUILD_DIR}/"
+fi
 
 echo "All builds completed in ${BUILD_DIR}/"

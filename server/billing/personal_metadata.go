@@ -422,7 +422,7 @@ func handleListPersonalCategories(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		query := db.Where("user_id = ?", c.GetUint("userID"))
-		if validKind(c.Query("kind")) {
+		if validFlowKind(c.Query("kind")) {
 			query = query.Where("kind = ?", c.Query("kind"))
 		}
 		var items []PersonalCategory
@@ -450,7 +450,7 @@ func handleListPersonalCategories(db *gorm.DB) gin.HandlerFunc {
 }
 
 func validateCategoryRequest(req personalCategoryRequest) (string, error) {
-	if !validKind(req.Kind) {
+	if !validFlowKind(req.Kind) {
 		return "", errInvalid
 	}
 	name := cleanText(req.Name, 64)

@@ -137,18 +137,42 @@
           </div>
           <div v-else class="mt-4 divide-y divide-border">
             <div v-for="item in recent.slice(0, 5)" :key="item.id" class="flex items-center gap-3 py-3">
-              <div :class="item.kind === 'income' ? 'bg-brand-100 text-brand-700 dark:bg-brand-700/40 dark:text-brand-300' : 'bg-[#f8ded8] text-[#a83b36] dark:bg-[#7d322f]/35 dark:text-[#ff9a90]'" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+              <div :class="item.kind === 'income' ? 'bg-brand-100 text-brand-700 dark:bg-brand-700/40 dark:text-brand-300' : item.kind === 'transfer' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-[#f8ded8] text-[#a83b36] dark:bg-[#7d322f]/35 dark:text-[#ff9a90]'" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
                 <CategoryIcon :category="item.category" :kind="item.kind" class="h-4 w-4" />
               </div>
               <div class="min-w-0 flex-1">
-                <div class="truncate text-sm font-bold">{{ item.category }}<span v-if="item.note" class="font-normal text-muted-foreground"> · {{ item.note }}</span></div>
+                <div class="truncate text-sm font-bold">{{ item.kind === 'transfer' ? `${item.account_name || '账户'} → ${item.target_account_name || '账户'}` : item.category }}<span v-if="item.note" class="font-normal text-muted-foreground"> · {{ item.note }}</span></div>
                 <div class="font-mono text-[10px] text-muted-foreground">{{ formatDate(item.occurred_at) }}</div>
               </div>
-              <div :class="item.kind === 'income' ? 'text-brand-700 dark:text-brand-300' : 'text-foreground'" class="font-mono text-xs font-semibold tabular-nums sm:text-sm">
-                {{ item.kind === 'income' ? '+' : '-' }}{{ formatMoney(item.amount_cents) }}
+              <div :class="item.kind === 'income' ? 'text-brand-700 dark:text-brand-300' : item.kind === 'transfer' ? 'text-sky-700 dark:text-sky-300' : 'text-foreground'" class="font-mono text-xs font-semibold tabular-nums sm:text-sm">
+                {{ item.kind === 'income' ? '+' : item.kind === 'transfer' ? '↔ ' : '-' }}{{ formatMoney(item.amount_cents) }}
               </div>
             </div>
           </div>
+        </section>
+
+        <section v-if="reminders.length" class="repay-card surface">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="section-kicker">还款提醒</p>
+              <h2 class="section-title">信用卡待还款</h2>
+              <p class="section-copy">按账单日与还款日自动推算，转账到信用卡即可冲抵。</p>
+            </div>
+            <RouterLink to="/admin/personal/accounts" class="section-link">账户管理</RouterLink>
+          </div>
+          <ul class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <li v-for="item in reminders.slice(0, 6)" :key="item.account_id" class="flex items-center gap-3 rounded-[1.25rem] border border-border bg-muted/30 px-3 py-2.5">
+              <span :class="reminderTone(item).badge" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold">{{ reminderBadge(item) }}</span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-bold">{{ item.account_name }}</p>
+                <p class="truncate font-mono text-[11px] text-muted-foreground">{{ item.institution }}<template v-if="item.identifier"> · 尾号 {{ item.identifier }}</template> · 还款日 {{ item.due_date.slice(5) }}</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <strong class="block font-mono text-sm tabular-nums">{{ formatMoney(item.unpaid_cents) }}</strong>
+                <span :class="reminderTone(item).text" class="text-[11px]">{{ reminderText(item) }}</span>
+              </div>
+            </li>
+          </ul>
         </section>
 
         <section class="shared-card surface">
@@ -217,7 +241,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { billingApi, type LedgerListItem, type PersonalTransaction, type StatsSummary } from '../api/billing'
+import { billingApi, type CardReminder, type LedgerListItem, type PersonalTransaction, type StatsSummary } from '../api/billing'
 import { useAuthStore } from '../stores/auth'
 import { apiMessage, formatDate, formatMoney } from '../utils/billing'
 import CategoryIcon from '../components/billing/CategoryIcon.vue'
@@ -234,6 +258,7 @@ const trend = ref<Array<{ month: string; income_cents: number; expense_cents: nu
 const recent = ref<PersonalTransaction[]>([])
 const ledgers = ref<LedgerListItem[]>([])
 const pendingInvitations = ref(0)
+const reminders = ref<CardReminder[]>([])
 const activeLedgers = computed(() => ledgers.value.filter(item => item.member_status === 'active' && !item.archived))
 const isPersonalEmpty = computed(() => monthSummary.value.count === 0 && recent.value.length === 0)
 const sharedSettlement = computed(() => {
@@ -271,6 +296,27 @@ function chartHeight(value: number) {
   return `${Math.max(8, Math.round(value / maxTrend.value * 100))}%`
 }
 
+function reminderText(item: CardReminder) {
+  if (item.unpaid_cents <= 0) return '本期已结清'
+  if (item.days_left < 0) return `已逾期 ${-item.days_left} 天`
+  if (item.days_left === 0) return '今天到期'
+  return `还有 ${item.days_left} 天`
+}
+
+function reminderBadge(item: CardReminder) {
+  if (item.unpaid_cents <= 0) return '✓'
+  if (item.days_left <= 0) return '急'
+  if (item.days_left <= 3) return `${item.days_left}天`
+  return `${item.days_left}天`
+}
+
+function reminderTone(item: CardReminder) {
+  if (item.unpaid_cents <= 0) return { badge: 'bg-muted text-muted-foreground', text: 'text-muted-foreground' }
+  if (item.days_left <= 0) return { badge: 'bg-rose-500/15 text-rose-600 dark:text-rose-300', text: 'text-rose-600 dark:text-rose-300' }
+  if (item.days_left <= 3) return { badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300', text: 'text-amber-700 dark:text-amber-300' }
+  return { badge: 'bg-sky-500/10 text-sky-700 dark:text-sky-300', text: 'text-muted-foreground' }
+}
+
 async function loadDashboard() {
   loading.value = true
   try {
@@ -282,10 +328,21 @@ async function loadDashboard() {
     recent.value = data.recent || []
     ledgers.value = data.ledgers || []
     pendingInvitations.value = data.pending_invitations || 0
+    await loadReminders()
   } catch (error) {
     notify(apiMessage(error, '首页数据加载失败'), 'error')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadReminders() {
+  try {
+    const response = await billingApi.personalAccountReminders()
+    reminders.value = Array.isArray(response.data?.data) ? response.data.data : []
+  } catch {
+    // 提醒只是首页的附加信息，加载失败不打断总览。
+    reminders.value = []
   }
 }
 
@@ -328,6 +385,7 @@ onMounted(loadDashboard)
 .cash-meta { @apply mt-1 text-[11px] text-muted-foreground; }
 .trend-card { @apply col-span-2 rounded-[1.5rem] p-4 sm:p-6 lg:col-span-2 xl:col-span-3; }
 .recent-card { @apply col-span-2 rounded-[1.5rem] p-4 sm:p-6 lg:col-span-2 xl:col-span-3; }
+.repay-card { @apply col-span-2 rounded-[1.5rem] p-4 sm:p-6 lg:col-span-4 xl:col-span-6; }
 .shared-card { @apply col-span-2 rounded-[1.5rem] p-4 sm:p-6 lg:col-span-4 xl:col-span-6; }
 .section-title { @apply mt-1 font-display text-xl font-extrabold tracking-tight; }
 .section-copy { @apply mt-1 text-sm text-muted-foreground; }

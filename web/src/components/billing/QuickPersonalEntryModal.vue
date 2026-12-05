@@ -1,7 +1,7 @@
 <template>
   <Modal :model-value="modelValue" title="记一笔" @update:model-value="emit('update:modelValue', $event)">
     <form class="space-y-4" @submit.prevent="save">
-      <div class="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1" role="radiogroup" aria-label="账单类型">
+      <div class="grid grid-cols-3 gap-2 rounded-xl bg-muted p-1" role="radiogroup" aria-label="账单类型">
         <button
           type="button"
           role="radio"
@@ -22,6 +22,16 @@
         >
           收入
         </button>
+        <button
+          type="button"
+          role="radio"
+          :aria-checked="form.kind === 'transfer'"
+          :class="form.kind === 'transfer' ? 'bg-surface text-sky-700 shadow-sm dark:text-sky-300' : 'text-muted-foreground'"
+          class="min-h-9 rounded-lg text-sm font-semibold transition-colors duration-200"
+          @click="setKind('transfer')"
+        >
+          转账
+        </button>
       </div>
 
       <label class="form-field">
@@ -33,15 +43,25 @@
       </label>
 
       <label class="form-field">
-        <span>收支账户</span>
+        <span>{{ form.kind === 'transfer' ? '转出账户' : '收支账户' }}</span>
         <select v-model.number="form.account_id" required class="input-field" :disabled="resourcesLoading">
           <option :value="0" disabled>{{ resourcesLoading ? '加载中' : '请选择账户' }}</option>
           <option v-for="item in accounts" :key="item.id" :value="item.id">{{ item.name }} · {{ accountDetail(item) }} · 结余 {{ formatMoney(item.balance_cents || 0) }}</option>
         </select>
       </label>
+      <label v-if="form.kind === 'transfer'" class="form-field">
+        <span>转入账户</span>
+        <select v-model.number="form.target_account_id" required class="input-field" :disabled="resourcesLoading">
+          <option :value="0" disabled>{{ resourcesLoading ? '加载中' : '请选择转入账户' }}</option>
+          <option v-for="item in transferTargets" :key="item.id" :value="item.id">{{ item.name }} · {{ accountDetail(item) }} · 结余 {{ formatMoney(item.balance_cents || 0) }}</option>
+        </select>
+      </label>
+      <p v-if="form.kind === 'transfer'" class="rounded-xl bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
+        转账只在两个账户之间搬钱（例如用储蓄卡还信用卡），不计入收支统计，也不需要选择分类。
+      </p>
       <p v-if="selectedAccount" class="rounded-xl bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
         <template v-if="!selectedAccount.opening_balance_cents && !selectedAccount.transaction_count">「{{ selectedAccount.name }}」还没有初始余额，可到 <RouterLink to="/admin/personal/accounts" class="font-semibold underline">账户管理</RouterLink> 设置，设置后这里会显示结余。</template>
-        <template v-else>「{{ selectedAccount.name }}」当前结余 <span class="font-mono font-semibold tabular-nums">{{ formatMoney(selectedAccount.balance_cents || 0) }}</span><template v-if="moneyToCents(form.amount) > 0">，此笔{{ form.kind === 'expense' ? '支出' : '收入' }}后结余 <span class="font-mono font-semibold tabular-nums">{{ formatMoney(projectedBalance) }}</span></template></template>
+        <template v-else>「{{ selectedAccount.name }}」当前结余 <span class="font-mono font-semibold tabular-nums">{{ formatMoney(selectedAccount.balance_cents || 0) }}</span><template v-if="moneyToCents(form.amount) > 0 && form.kind !== 'transfer'">，此笔{{ form.kind === 'expense' ? '支出' : '收入' }}后结余 <span class="font-mono font-semibold tabular-nums">{{ formatMoney(projectedBalance) }}</span></template><template v-else-if="moneyToCents(form.amount) > 0 && selectedTargetAccount">，转出后结余 <span class="font-mono font-semibold tabular-nums">{{ formatMoney(projectedBalance) }}</span>，转入后结余 <span class="font-mono font-semibold tabular-nums">{{ formatMoney(targetProjectedBalance) }}</span></template></template>
       </p>
       <p v-if="!resourcesLoading && !accounts.length" class="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
         还没有可用账户，请先前往 <RouterLink to="/admin/personal/accounts" class="font-semibold underline">账户管理</RouterLink> 添加。
@@ -63,8 +83,8 @@
         </div>
       </label>
 
-      <CategoryPicker v-model="form.category" :kind="form.kind" :categories="categories" />
-      <PersonalTagInput v-model="form.tag_ids" :tags="tags" @created="handleTagCreated" />
+      <CategoryPicker v-if="form.kind !== 'transfer'" v-model="form.category" :kind="form.kind" :categories="categories" />
+      <PersonalTagInput v-if="form.kind !== 'transfer'" v-model="form.tag_ids" :tags="tags" @created="handleTagCreated" />
 
       <label class="form-field">
         <span>发生时间</span>
@@ -90,7 +110,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { billingApi, type BillKind, type PersonalAccount, type PersonalCategory, type PersonalLedger, type PersonalTag } from '../../api/billing'
+import { billingApi, type PersonalAccount, type PersonalCategory, type PersonalKind, type PersonalLedger, type PersonalTag } from '../../api/billing'
 import { apiMessage, formatMoney, loadEntryDefaults, moneyToCents, pickLastUsed, saveEntryDefaults, toLocalInput } from '../../utils/billing'
 import Modal from '../Modal.vue'
 import CategoryPicker from './CategoryPicker.vue'
@@ -113,7 +133,8 @@ const tags = ref<PersonalTag[]>([])
 const form = reactive({
   ledger_id: 0,
   account_id: 0,
-  kind: 'expense' as BillKind,
+  target_account_id: 0,
+  kind: 'expense' as PersonalKind,
   amount: '',
   category: '',
   tag_ids: [] as number[],
@@ -122,23 +143,37 @@ const form = reactive({
 })
 const currentCategories = computed(() => categories.value.filter(item => item.kind === form.kind).map(item => item.name))
 const selectedAccount = computed(() => accounts.value.find(item => item.id === form.account_id))
+const transferTargets = computed(() => accounts.value.filter(item => item.id !== form.account_id))
+const selectedTargetAccount = computed(() => accounts.value.find(item => item.id === form.target_account_id))
 const projectedBalance = computed(() => {
   const current = selectedAccount.value?.balance_cents || 0
   const amount = moneyToCents(form.amount)
   if (!selectedAccount.value || amount <= 0) return current
   return form.kind === 'income' ? current + amount : current - amount
 })
+const targetProjectedBalance = computed(() => {
+  const current = selectedTargetAccount.value?.balance_cents || 0
+  const amount = moneyToCents(form.amount)
+  if (!selectedTargetAccount.value || amount <= 0) return current
+  return current + amount
+})
 
 function resetForm() {
-  Object.assign(form, { ledger_id: ledgers.value[0]?.id || 0, account_id: accounts.value[0]?.id || 0, kind: 'expense', amount: '', category: '', tag_ids: [], note: '', occurred_at: toLocalInput() })
+  Object.assign(form, { ledger_id: ledgers.value[0]?.id || 0, account_id: accounts.value[0]?.id || 0, target_account_id: 0, kind: 'expense', amount: '', category: '', tag_ids: [], note: '', occurred_at: toLocalInput() })
   formError.value = ''
 }
 
 function accountDetail(item: PersonalAccount) { return item.type === 'bank_card' ? `${item.institution} · ${item.card_kind === 'credit' ? '信用卡' : item.card_kind === 'debit' ? '储蓄卡' : '银行卡'} · ${item.identifier ? `尾号 ${item.identifier}` : '未填写卡号'}` : item.institution }
 
-function setKind(kind: BillKind) {
+function setKind(kind: PersonalKind) {
   form.kind = kind
-  if (!currentCategories.value.includes(form.category)) form.category = ''
+  if (kind === 'transfer') {
+    form.category = ''
+    form.tag_ids = []
+  } else {
+    form.target_account_id = 0
+    if (!currentCategories.value.includes(form.category)) form.category = ''
+  }
 }
 
 function handleTagCreated(tag: PersonalTag) { if (!tags.value.some(item => item.id === tag.id)) tags.value.push(tag) }
@@ -153,12 +188,20 @@ async function save() {
     formError.value = '请先添加并选择收支账户'
     return
   }
+  if (form.kind === 'transfer' && !form.target_account_id) {
+    formError.value = '请选择转入账户'
+    return
+  }
+  if (form.kind === 'transfer' && form.target_account_id === form.account_id) {
+    formError.value = '转出与转入账户不能相同'
+    return
+  }
   if (amount <= 0) {
     formError.value = '请输入大于 0 的金额'
     amountInput.value?.focus()
     return
   }
-  if (!form.category) {
+  if (form.kind !== 'transfer' && !form.category) {
     formError.value = '请选择分类'
     return
   }
@@ -169,14 +212,15 @@ async function save() {
     await billingApi.personalCreate({
       ledger_id: form.ledger_id,
       account_id: form.account_id,
+      target_account_id: form.kind === 'transfer' ? form.target_account_id : 0,
       kind: form.kind,
       amount_cents: amount,
-      category: form.category,
+      category: form.kind === 'transfer' ? '' : form.category,
       note: form.note.trim(),
       occurred_at: new Date(form.occurred_at).toISOString(),
-      tag_ids: form.tag_ids,
+      tag_ids: form.kind === 'transfer' ? [] : form.tag_ids,
     })
-    saveEntryDefaults('personal', { kind: form.kind, ledger_id: form.ledger_id, account_id: form.account_id, category: form.category })
+    if (form.kind !== 'transfer') saveEntryDefaults('personal', { kind: form.kind, ledger_id: form.ledger_id, account_id: form.account_id, category: form.category })
     emit('update:modelValue', false)
     emit('saved')
   } catch (error) {

@@ -502,6 +502,12 @@ func TestPersonalAccountCardUpgradePreservesLegacyAccounts(t *testing.T) {
 	if len(accounts) != 2 || accounts[0].Identifier != "1234" || accounts[0].CardKind != "" || accounts[0].CardFingerprint != nil || accounts[1].CardFingerprint != nil {
 		t.Fatalf("legacy personal accounts = %#v", accounts)
 	}
+	// 新增的账单日 / 还款日对老账户必须默认为 0（不设置），不能凭空生成提醒。
+	for _, account := range accounts {
+		if account.BillingDay != 0 || account.DueDay != 0 {
+			t.Fatalf("legacy account %q got card days %d/%d, want 0/0", account.Name, account.BillingDay, account.DueDay)
+		}
+	}
 }
 
 func TestPersonalCategoryHierarchyUpgradePreservesLegacyCategories(t *testing.T) {

@@ -54,8 +54,10 @@ defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  /** 用户点【暂不支持】或关闭：本次运行内不再提示 */
+  /** 用户点【暂不支持】或关闭：永久不再自动提示 */
   dismiss: []
+  /** 用户点【已支持】：无论上报成功与否，永久不再自动提示 */
+  seen: []
   /** 【已支持】上报成功：永不再提示 */
   supported: []
 }>()
@@ -73,8 +75,9 @@ const hideOnError = (e: Event) => {
   img.style.display = 'none'
 }
 
-// 【已支持】发送匿名支持计数，成功才通知父组件永久记住
+// 【已支持】先通知父组件永久记住，再发送匿名支持计数
 const confirmSupported = async () => {
+  emit('seen')
   sending.value = true
   errorText.value = ''
   let ok = false

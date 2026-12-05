@@ -594,7 +594,7 @@ func activeMemberIDs(db *gorm.DB, ledgerID uint) ([]uint, error) {
 }
 
 func validateSharedRequest(db *gorm.DB, ledgerID uint, req sharedTransactionRequest) (SharedTransaction, []SharedShare, error) {
-	if !validKind(req.Kind) || req.AmountCents <= 0 || req.ActorUserID == 0 {
+	if !validFlowKind(req.Kind) || req.AmountCents <= 0 || req.ActorUserID == 0 {
 		return SharedTransaction{}, nil, errInvalid
 	}
 	ledger, err := getLedger(db, ledgerID)

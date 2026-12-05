@@ -1,6 +1,7 @@
 <template>
   <AuthShell title="欢迎回来" subtitle="登录后继续整理你的个人与共享账本">
-    <form @submit.prevent="handleLogin" class="space-y-5">
+    <!-- 手机端整页收窄：表单控件按紧凑尺寸走，桌面用 sm: 放回常规大小。 -->
+    <form @submit.prevent="handleLogin" class="space-y-3 sm:space-y-5">
       <div v-if="fnosBindingRequired" class="rounded-2xl border border-brand-400/30 bg-brand-400/10 px-5 py-4 text-sm leading-6 text-white/85">
         当前飞牛 NAS 用户 <span class="font-semibold text-brand-200">{{ fnosUsername || '已登录用户' }}</span> 尚未绑定。
         请输入已有应用账号的密码；验证成功后会保留并继续使用原来的账本和账单数据。
@@ -21,9 +22,9 @@
         </template>
       </AuthField>
 
-      <div class="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
-        <div class="flex items-center justify-between gap-3">
-          <label class="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-white">
+      <div class="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 sm:rounded-xl sm:px-3.5 sm:py-3">
+        <div class="flex items-center justify-between gap-2 sm:gap-3">
+          <label class="inline-flex min-h-7 cursor-pointer items-center gap-2 text-xs font-medium text-white sm:min-h-9 sm:text-sm">
             <input
               v-model="rememberLogin"
               type="checkbox"
@@ -31,24 +32,24 @@
             />
             记住登录
           </label>
-          <span class="text-xs text-white/70">{{ authStore.loginExpiryDays }} 天内免登录</span>
+          <span class="text-[11px] text-white/70 sm:text-xs">{{ authStore.loginExpiryDays }} 天内免登录</span>
         </div>
-        <p class="text-xs text-white/65">仅保存登录凭证，不会保存密码</p>
+        <p class="text-[11px] text-white/65 sm:text-xs">仅保存登录凭证，不会保存密码</p>
       </div>
 
       <transition enter-active-class="transition duration-200" enter-from-class="opacity-0 -translate-y-1" leave-active-class="transition duration-150" leave-to-class="opacity-0">
-        <div v-if="errorMsg" class="flex items-center gap-2 text-sm text-red-300 bg-red-500/10 border border-red-500/25 rounded-xl px-3.5 py-2.5">
+        <div v-if="errorMsg" class="flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300 sm:rounded-xl sm:px-3.5 sm:py-2.5 sm:text-sm">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M5.07 19h13.86a2 2 0 001.74-3L13.74 4a2 2 0 00-3.48 0L3.34 16a2 2 0 001.73 3z"/></svg>
           {{ errorMsg }}
         </div>
       </transition>
 
-      <button type="submit" :disabled="loading" class="btn-premium">
+      <button type="submit" :disabled="loading" class="btn-premium login-submit">
         <svg v-if="loading" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
         {{ loading ? (fnosBindingRequired ? '登录并绑定中...' : '登录中...') : (fnosBindingRequired ? '登录并绑定' : '登录') }}
       </button>
 
-      <button v-if="fnosEnabled" type="button" :disabled="loading" @click="handleFnOSLogin" class="w-full min-h-10 inline-flex items-center justify-center rounded-xl border border-white/15 bg-transparent px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/70 disabled:cursor-not-allowed disabled:opacity-60">
+      <button v-if="fnosEnabled" type="button" :disabled="loading" @click="handleFnOSLogin" class="inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-white/15 bg-transparent px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/70 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm">
         {{ loading ? '正在获取飞牛账号…' : '使用飞牛 NAS 登录' }}
       </button>
     </form>
@@ -245,3 +246,18 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+/* 手机端登录按钮压到 40px 高，桌面用 sm: 放回常规尺寸。 */
+.login-submit {
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  .login-submit {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+}
+</style>

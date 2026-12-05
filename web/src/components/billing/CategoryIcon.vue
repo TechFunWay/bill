@@ -13,9 +13,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { BillKind } from '../../api/billing'
+import type { PersonalKind } from '../../api/billing'
 
-const props = defineProps<{ category: string; kind: BillKind }>()
+const props = defineProps<{ category: string; kind: PersonalKind }>()
 
 const iconGroups: Array<[string[], string[]]> = [
   [['餐饮', '聚餐'], ['M7 3v8m3-8v8M5 7h7m-3 4v10M17 3v18m0-18c2.2 2.1 2.4 6.1 0 8h3']],
@@ -29,8 +29,11 @@ const iconGroups: Array<[string[], string[]]> = [
 
 const moneyPaths = ['M12 2v20m5-16H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6']
 const otherPaths = ['M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6']
+// 转账用「双向箭头」表示资金在账户之间搬动，和收入 / 支出的单箭头区分开。
+const transferPaths = ['M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3']
 
 const paths = computed(() => {
+  if (props.kind === 'transfer') return transferPaths
   const match = iconGroups.find(([categories]) => categories.includes(props.category))
   if (match) return match[1]
   if (props.kind === 'income' || ['理财', '报销', '礼金', '退款', '补贴', '共同收入'].includes(props.category)) return moneyPaths

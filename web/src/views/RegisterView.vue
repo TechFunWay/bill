@@ -8,13 +8,13 @@
       <p class="text-sm text-white/70">注册功能已关闭，请联系管理员</p>
     </div>
 
-    <form v-else @submit.prevent="handleRegister" class="space-y-5">
-      <div v-if="isFnOSBinding" class="rounded-2xl border border-brand-400/30 bg-brand-400/10 px-5 py-4 text-sm text-white/85">
+    <form v-else @submit.prevent="handleRegister" class="space-y-3 sm:space-y-5">
+      <div v-if="isFnOSBinding" class="rounded-lg border border-brand-400/30 bg-brand-400/10 px-3 py-2 text-xs leading-5 text-white/85 sm:rounded-2xl sm:px-5 sm:py-4 sm:text-sm">
         当前飞牛 NAS 用户 <span class="font-semibold text-brand-200">{{ fnosUsername || '已登录用户' }}</span> 尚未绑定应用账号。
       </div>
-      <div v-if="authStore.setupRequired" class="flex flex-col gap-2 rounded-2xl border border-brand-400/30 bg-brand-400/10 px-5 py-4 text-sm">
+      <div v-if="authStore.setupRequired" class="flex flex-col gap-1.5 rounded-lg border border-brand-400/30 bg-brand-400/10 px-3 py-2 text-xs sm:gap-2 sm:rounded-2xl sm:px-5 sm:py-4 sm:text-sm">
         <div class="flex items-center gap-2 font-semibold text-brand-300">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <svg class="h-4 w-4 sm:h-5 sm:w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           您是首个用户
         </div>
         <p class="text-white/80">注册后该账号将自动成为管理员，拥有全部管理权限。</p>
@@ -39,19 +39,19 @@
       </AuthField>
 
       <transition enter-active-class="transition duration-200" enter-from-class="opacity-0 -translate-y-1" leave-active-class="transition duration-150" leave-to-class="opacity-0">
-        <div v-if="errorMsg" class="flex items-center gap-2 text-sm text-red-300 bg-red-500/10 border border-red-500/25 rounded-xl px-3.5 py-2.5">
+        <div v-if="errorMsg" class="flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300 sm:rounded-xl sm:px-3.5 sm:py-2.5 sm:text-sm">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M5.07 19h13.86a2 2 0 001.74-3L13.74 4a2 2 0 00-3.48 0L3.34 16a2 2 0 001.73 3z"/></svg>
           {{ errorMsg }}
         </div>
       </transition>
       <transition enter-active-class="transition duration-200" enter-from-class="opacity-0 -translate-y-1" leave-active-class="transition duration-150" leave-to-class="opacity-0">
-        <div v-if="successMsg" class="flex items-center gap-2 text-sm text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3.5 py-2.5">
+        <div v-if="successMsg" class="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300 sm:rounded-xl sm:px-3.5 sm:py-2.5 sm:text-sm">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           {{ successMsg }}
         </div>
       </transition>
 
-      <button type="submit" :disabled="loading" class="btn-premium">
+      <button type="submit" :disabled="loading" class="btn-premium login-submit">
         <svg v-if="loading" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
         {{ loading ? '处理中...' : (isFnOSBinding ? (fnosMode === 'register' ? '创建并绑定' : '验证并绑定') : '注册') }}
       </button>
@@ -60,7 +60,7 @@
         {{ fnosMode === 'register' ? '已有应用账号？验证并绑定' : '没有应用账号？创建并绑定' }}
       </button>
 
-      <button v-else-if="fnosEnabled" type="button" :disabled="loading" @click="handleFnOSAuthorize" class="w-full min-h-10 inline-flex items-center justify-center rounded-xl border border-white/15 bg-transparent px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/70 disabled:cursor-not-allowed disabled:opacity-60">
+      <button v-else-if="fnosEnabled" type="button" :disabled="loading" @click="handleFnOSAuthorize" class="inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-white/15 bg-transparent px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/70 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm">
         使用飞牛 NAS 授权登录
       </button>
     </form>
@@ -186,3 +186,18 @@ function handleFnOSAuthorize() {
   window.location.href = gatewayURL
 }
 </script>
+
+<style scoped>
+/* 手机端注册按钮压到 40px 高，桌面用 sm: 放回常规尺寸。 */
+.login-submit {
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  .login-submit {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+}
+</style>

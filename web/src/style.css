@@ -33,6 +33,11 @@ html.dark {
   color-scheme: dark;
 }
 
+/* 手机端输入控件统一 16px，避免 WebView 聚焦自动放大。 */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: max(16px, 1em) !important; }
+}
+
 body {
   @apply text-foreground;
   min-width: 320px;
@@ -41,7 +46,6 @@ body {
   background-image:
     linear-gradient(rgb(var(--color-foreground) / 0.022) 1px, transparent 1px);
   background-size: 100% 32px;
-  background-attachment: fixed;
 }
 
 * {
@@ -72,6 +76,15 @@ body {
 @layer components {
   .surface {
     @apply min-w-0 border border-border bg-surface shadow-card;
+  }
+
+  /* 弹窗容器（Modal / ConfirmDialog / QrcodeDialog 共用）。
+     暗色主题下 surface 与 background 的对比度只有 1.08，几乎同色，只有一层
+     shadow-xl 根本看不出边界。这里统一补一圈比 surface 亮一档的边框，
+     并加深外阴影，暗色下弹窗边缘才立得起来。 */
+  .dialog-panel {
+    @apply bg-surface text-foreground shadow-xl border border-border;
+    @apply dark:border-gray-600 dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75),0_0_0_1px_rgba(255,255,255,0.06)];
   }
 
   .btn-brand {

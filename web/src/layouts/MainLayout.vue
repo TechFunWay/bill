@@ -66,12 +66,11 @@
       </header>
 
       <main id="main-content" ref="mainRef" tabindex="-1" class="min-w-0 w-full overflow-x-clip p-3 pb-24 outline-none lg:px-6 lg:py-5 lg:pb-8">
-        <!-- 赞赏横幅：管理员可见，未支持当前版本前常驻展示（关闭不记忆，
-             刷新后再次出现，升级到新版本后也会再次出现）；文档流内展示 -->
+        <!-- 赞赏横幅：管理员可见；已支持当前版本或关闭当前版本后隐藏，升级后重新出现。 -->
         <div v-if="showDonateBanner" class="mb-4 flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-brand-600 to-brand-800 px-4 py-2.5 text-sm text-white shadow-md">
           <span>☕ 账单应用免费、无广告、数据都在你自己的设备上。如果它帮到了你，欢迎请站长喝杯咖啡——1 元也是心意，完全自愿，不影响任何功能。</span>
           <span class="flex shrink-0 items-center gap-2">
-            <button class="underline underline-offset-2 hover:opacity-80" @click="showSupportModal = true">去赞赏</button>
+            <button class="underline underline-offset-2 hover:opacity-80" @click="openSupportModal">去赞赏</button>
             <button class="hover:opacity-80" title="关闭" aria-label="关闭赞赏横幅" @click="dismissDonateBanner"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
           </span>
         </div>
@@ -90,13 +89,13 @@
     <Modal v-model="showSecurityModal" title="设置安全问题" :closable="false"><div class="space-y-4"><p class="text-sm leading-relaxed text-muted-foreground">你还没有设置安全问题。设置后，忘记密码时可安全找回账户。</p><div class="flex gap-3"><button class="btn-ghost flex-1" @click="dismissSecurityPrompt">稍后再说</button><button class="btn-brand flex-1" @click="goToSecurityQuestions">去设置</button></div></div></Modal>
 
     <!-- 支持浮动按钮：手机端靠左，避免遮挡列表右侧的编辑/删除操作 -->
-    <button class="fixed bottom-20 left-4 z-40 flex min-h-10 items-center gap-1.5 rounded-full bg-surface px-3.5 shadow-card ring-1 ring-border transition-transform hover:scale-105 lg:bottom-6 lg:left-auto lg:right-6" aria-label="支持作者" @click="showSupportModal = true">
+    <button class="fixed bottom-20 left-4 z-40 flex min-h-10 items-center gap-1.5 rounded-full bg-surface px-3.5 shadow-card ring-1 ring-border transition-transform hover:scale-105 lg:bottom-6 lg:left-auto lg:right-6" aria-label="支持作者" @click="openSupportModal">
       <svg class="h-4 w-4 text-rose-500" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
       <span class="text-sm font-bold">支持</span>
     </button>
 
     <!-- 支持弹窗 -->
-    <SupportModal v-model="showSupportModal" show-actions @dismiss="onSupportDismiss" @supported="onSupportConfirmed" />
+    <SupportModal v-model="showSupportModal" show-actions @seen="onSupportIntent" @dismiss="onSupportDismiss" @supported="onSupportConfirmed" />
   </div>
 </template>
 
@@ -108,6 +107,7 @@ import { getVersion } from '../api/config'
 import UiThemeToggle from '../components/ui/ThemeToggle.vue'
 import Modal from '../components/Modal.vue'
 import SupportModal from '../components/SupportModal.vue'
+import { getBannerDismissedVersion, getSupportedVersion, markBannerDismissed, markSupported, markVersionPrompted, shouldAutoPrompt, shouldShowBanner } from '../utils/support'
 
 const billsIcon = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/></svg>'
 const ledgersIcon = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13h14M9 8h6"/></svg>'
@@ -135,54 +135,46 @@ const showSecurityModal = ref(false)
 // ===== 赞赏支持状态 =====
 const showSupportModal = ref(false)
 const appVersion = ref('')
-const serverStartedAt = ref('')
-// 支持记录按版本号记忆（donate_supported_version）：支持过当前版本后
-// 本版本内不再提示；升级到新版本后旧记录失效，横幅与弹窗重新出现
-const supportedVersion = ref(localStorage.getItem('donate_supported_version') || '')
+const supportedVersion = ref(getSupportedVersion())
 const donateSupported = computed(() => !!appVersion.value && supportedVersion.value === appVersion.value)
-// 横幅本次会话是否已被手动关闭：关闭不持久化，刷新浏览器后再次出现
-const donateBannerClosed = ref(false)
+// 永久标记只抑制自动弹窗；横幅仍按版本展示，已支持或关闭当前版本后隐藏。
+const donateBannerDismissedVersion = ref(getBannerDismissedVersion())
+const showDonateBanner = computed(() => authStore.isAdmin && shouldShowBanner(appVersion.value, supportedVersion.value, donateBannerDismissedVersion.value))
 
-// 顶部横幅：管理员可见；未支持当前版本前常驻展示，支持过当前版本后隐藏
-const showDonateBanner = computed(() => {
-  return authStore.isAdmin
-    && !donateSupported.value
-    && !donateBannerClosed.value
-})
-
-const dismissDonateBanner = () => {
-  donateBannerClosed.value = true
-}
-
-// 启动弹窗：登录后首次进入时弹一次；
-// 点【暂不支持】后同版本同次运行内不再弹，应用重启后再次提示；
-// 【已支持】发送成功后本版本内不再提示，升级到新版本后会再次提示。
-// 抑制记录必须「同版本 + 同次运行」才有效：升级换版本后旧记录失效。
-const scheduleSupportModal = () => {
-  if (!authStore.isAuthenticated) return
-  if (!authStore.isAdmin) return
-  if (donateSupported.value) return
-  const dismissedStart = localStorage.getItem('donate_dismissed_start')
-  const dismissedVersion = localStorage.getItem('donate_dismissed_version')
-  const sameRun = !!serverStartedAt.value && dismissedStart === serverStartedAt.value
-  const sameVersion = !!appVersion.value && dismissedVersion === appVersion.value
-  if (sameRun && sameVersion) return
-  if (sameRun && !appVersion.value) return
+const openSupportModal = () => {
+  dismissDonateBanner()
   showSupportModal.value = true
 }
 
-// 关闭弹窗（暂不支持 / ✕ / 点遮罩）：同版本同次运行内不再弹出
-const onSupportDismiss = () => {
-  showSupportModal.value = false
-  if (serverStartedAt.value) localStorage.setItem('donate_dismissed_start', serverStartedAt.value)
-  if (appVersion.value) localStorage.setItem('donate_dismissed_version', appVersion.value)
+const dismissDonateBanner = () => {
+  markVersionPrompted(appVersion.value)
+  markBannerDismissed(appVersion.value)
+  donateBannerDismissedVersion.value = appVersion.value
 }
 
-// 已支持成功：记住当前版本，升级到新版本后会重新提示
-const onSupportConfirmed = () => {
-  supportedVersion.value = appVersion.value
-  if (appVersion.value) localStorage.setItem('donate_supported_version', appVersion.value)
+const onSupportDismiss = () => {
+  markVersionPrompted(appVersion.value)
   showSupportModal.value = false
+}
+
+const onSupportIntent = () => markSupported(appVersion.value)
+
+const onSupportConfirmed = () => {
+  markSupported(appVersion.value)
+  supportedVersion.value = appVersion.value
+  showSupportModal.value = false
+}
+
+// 从未处理过支持提示的用户，每个版本首次进入自动弹一次。
+// 自动弹只写版本标记；用户任何主动交互才写永久标记。
+const scheduleSupportModal = (attempt = 0) => {
+  if (!authStore.isAuthenticated || !authStore.isAdmin || !shouldAutoPrompt(appVersion.value)) return
+  if (showSecurityModal.value) {
+    if (attempt < 4) setTimeout(() => scheduleSupportModal(attempt + 1), 1500)
+    return
+  }
+  markVersionPrompted(appVersion.value)
+  showSupportModal.value = true
 }
 
 const titleMap: Record<string, string> = { '/admin': '总览', '/admin/personal': '我的账单', '/admin/personal/ledgers': '我的账本', '/admin/personal/accounts': '账户管理', '/admin/personal/settings': '分类与标签', '/admin/shared': '共享账本', '/admin/analysis': '统计分析', '/admin/profile': '个人资料', '/admin/settings': '偏好设置', '/admin/users': '用户管理', '/admin/configs': '系统配置', '/admin/audit': '操作日志' }
@@ -205,11 +197,9 @@ onMounted(async () => {
     if (data) {
       versionInfo.value = `${data.appName} ${data.version}`
       appVersion.value = data.version || ''
-      serverStartedAt.value = data.startedAt || ''
     }
   } catch {}
-  // 等页面稳定后再弹赞赏窗口，避免与安全问题弹窗叠加
-  setTimeout(() => scheduleSupportModal(), 2500)
+  if (appVersion.value) setTimeout(() => scheduleSupportModal(), 2500)
 })
 onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 </script>
