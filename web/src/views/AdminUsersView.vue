@@ -163,7 +163,7 @@
 
     <!-- Reset password modal -->
     <transition enter-active-class="transition-opacity duration-200" enter-from-class="opacity-0" leave-active-class="transition-opacity duration-150" leave-to-class="opacity-0">
-      <div v-if="resetModalVisible" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/50 backdrop-blur-sm" @click.self="resetModalVisible = false">
+      <div v-if="resetModalVisible" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/50 backdrop-blur-sm">
         <div class="surface rounded-2xl shadow-2xl p-6 w-full max-w-md animate-scale-in">
           <div class="flex items-center gap-3 mb-5">
             <div class="w-11 h-11 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-300 flex items-center justify-center">

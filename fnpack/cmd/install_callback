@@ -5,3 +5,8 @@
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 . "${SCRIPT_DIR}/port_config"
 configure_port "${wizard_service_port:-}"
+# 命令行 install-fpk 不提供 fnOS 生命周期目录；真实安装/升级回调才等待就绪。
+if [ -z "${TRIM_APPDEST:-}" ] || [ -z "${TRIM_PKGVAR:-}" ]; then
+    exit 0
+fi
+exec bash "${SCRIPT_DIR}/main" start

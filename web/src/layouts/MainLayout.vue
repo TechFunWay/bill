@@ -67,14 +67,10 @@
 
       <main id="main-content" ref="mainRef" tabindex="-1" class="min-w-0 w-full overflow-x-clip p-3 pb-24 outline-none lg:px-6 lg:py-5 lg:pb-8">
         <!-- 赞赏横幅：管理员可见；已支持当前版本或关闭当前版本后隐藏，升级后重新出现。 -->
-        <div v-if="showDonateBanner" class="mb-3 flex items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-800 px-3 py-2 text-[11px] text-white shadow-md sm:mb-4 sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm">
-          <!-- 手机端只保留一行短文案，完整说明在支持弹窗里；桌面端仍显示完整句子。 -->
-          <span class="min-w-0 truncate sm:hidden">☕ 账单免费无广告，欢迎请站长喝杯咖啡</span>
-          <span class="hidden sm:inline">☕ 账单应用免费、无广告、数据都在你自己的设备上。如果它帮到了你，欢迎请站长喝杯咖啡——1 元也是心意，完全自愿，不影响任何功能。</span>
-          <span class="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button class="underline underline-offset-2 hover:opacity-80" @click="openSupportModal">去赞赏</button>
-            <button class="hover:opacity-80" title="关闭" aria-label="关闭赞赏横幅" @click="dismissDonateBanner"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
-          </span>
+        <!-- 支持作者横幅：细提示条，按 2026-12-11 统一口径，按钮只写「支持作者」。 -->
+        <div v-if="showDonateBanner" class="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs">
+          <span class="min-w-0 text-foreground">❤ <button class="font-semibold text-brand-700 hover:underline dark:text-accent" @click="openSupportModal">支持作者</button><span class="hidden sm:inline">（不支持也不影响使用）</span><span class="sm:hidden">，不支持也不影响使用</span>。</span>
+          <button class="shrink-0 text-muted-foreground hover:text-foreground" title="关闭" aria-label="关闭赞赏横幅" @click="dismissDonateBanner"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
         </div>
         <RouterView v-slot="{ Component }"><Transition mode="out-in" enter-active-class="transition duration-200 ease-out" enter-from-class="translate-y-1 opacity-0" leave-active-class="transition duration-100" leave-to-class="opacity-0"><component :is="Component" /></Transition></RouterView>
       </main>
@@ -93,7 +89,7 @@
     <!-- 支持浮动按钮：手机端靠左，避免遮挡列表右侧的编辑/删除操作 -->
     <button class="fixed bottom-20 left-4 z-40 flex min-h-10 items-center gap-1.5 rounded-full bg-surface px-3.5 shadow-card ring-1 ring-border transition-transform hover:scale-105 lg:bottom-6 lg:left-auto lg:right-6" aria-label="支持作者" @click="openSupportModal">
       <svg class="h-4 w-4 text-rose-500" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-      <span class="text-sm font-bold">支持</span>
+      <span class="text-[13px] font-bold">支持作者</span>
     </button>
 
     <!-- 支持弹窗 -->
@@ -171,8 +167,9 @@ const onSupportConfirmed = () => {
 // 自动弹只写版本标记；用户任何主动交互才写永久标记。
 const scheduleSupportModal = (attempt = 0) => {
   if (!authStore.isAuthenticated || !authStore.isAdmin || !shouldAutoPrompt(appVersion.value)) return
-  if (showSecurityModal.value) {
-    if (attempt < 4) setTimeout(() => scheduleSupportModal(attempt + 1), 1500)
+  // 已有其它弹窗（安全问题、记一笔、导入等）时不要叠上去，等用户关掉再弹。
+  if (showSecurityModal.value || document.querySelector('[role="dialog"]')) {
+    if (attempt < 20) setTimeout(() => scheduleSupportModal(attempt + 1), 1500)
     return
   }
   markVersionPrompted(appVersion.value)

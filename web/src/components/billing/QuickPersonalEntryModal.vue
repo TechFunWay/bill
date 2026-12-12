@@ -257,6 +257,11 @@ watch(() => props.modelValue, async value => {
     resourcesLoading.value = false
   }
   await nextTick()
-  window.setTimeout(() => amountInput.value?.focus(), 50)
+  // 手机端不自动聚焦金额：弹窗一开就弹软键盘会挡住大半个表单，随后点发生时间时
+  // 键盘收起又会让底部面板位移，正是「点日期时间，弹窗自己关闭」的诱因之一。
+  // 触屏设备交给用户自己点输入框，桌面端保持原来的直接聚焦。
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    window.setTimeout(() => amountInput.value?.focus(), 50)
+  }
 })
 </script>

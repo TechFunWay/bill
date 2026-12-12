@@ -30,6 +30,8 @@ type Config struct {
 	FnOSApp       bool
 	GatewaySocket string
 	GatewayPrefix string
+	// GatewayWebDir 是网关前缀版前端；WebDir 始终服务直连 TCP 端口。
+	GatewayWebDir string
 }
 
 var C Config
@@ -51,6 +53,7 @@ func Parse() Config {
 	flag.BoolVar(&C.FnOSApp, "fnos-app", false, "以飞牛 fnOS 统一网关应用模式运行")
 	flag.StringVar(&C.GatewaySocket, "gateway-socket", "", "飞牛统一网关 Unix Socket 路径（仅 -fnos-app）")
 	flag.StringVar(&C.GatewayPrefix, "gateway-prefix", "/app/techfunway-bill", "飞牛统一网关路径前缀（仅 -fnos-app）")
+	flag.StringVar(&C.GatewayWebDir, "gateway-web-dir", "", "飞牛网关前缀版前端目录（默认与 web-dir 相同）")
 	flag.Usage = PrintHelp
 	flag.Parse()
 
@@ -120,6 +123,9 @@ func Parse() Config {
 	// 就不猜（传错是调用方的责任，由启动告警明确指出）。
 	if !webDirExplicit {
 		C.WebDir = resolveWebDir(C.WebDir)
+	}
+	if C.GatewayWebDir == "" {
+		C.GatewayWebDir = C.WebDir
 	}
 
 	if C.UploadDir == "" {
@@ -208,8 +214,10 @@ func PrintHelp() {
         启用飞牛 fnOS 统一网关登录（默认关闭）
   -gateway-socket string
         飞牛统一网关 Unix Socket 路径（仅 -fnos-app）
-  -gateway-prefix string
-        飞牛统一网关路径前缀（默认 "/app/techfunway-bill"）
+   -gateway-prefix string
+         飞牛统一网关路径前缀（默认 "/app/techfunway-bill"）
+   -gateway-web-dir string
+         飞牛网关前缀版前端目录（默认与 web-dir 相同）
   -reset-admin-password
         将管理员密码重置为 admin123 后退出
   -version

@@ -1,52 +1,74 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="modelValue" class="fixed inset-0 z-50 flex items-center justify-center p-4" @click.self="close">
-        <div class="absolute inset-0 bg-black/55" @click="close"></div>
-        <!-- 精简为一屏展示（mobile-ui 规范 2026-10-01） -->
-        <div role="dialog" aria-modal="true" aria-labelledby="support-modal-title" class="modal-panel relative w-full max-w-[320px] rounded-2xl bg-surface px-5 pb-4 pt-5 text-center text-foreground shadow-xl">
+      <div v-if="modelValue" class="fixed inset-0 z-[70] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/55" aria-hidden="true"></div>
+        <div role="dialog" aria-modal="true" aria-labelledby="support-modal-title" class="relative w-full max-w-[320px] rounded-2xl bg-surface text-center text-foreground shadow-xl">
           <button class="icon-button absolute right-2.5 top-2.5" aria-label="关闭" @click="close">
             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
 
-          <h3 id="support-modal-title" class="font-display text-base font-extrabold text-brand-700 dark:text-accent">☕ 请站长喝杯咖啡？</h3>
-
-          <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-            应用免费无广告、数据保存在本机。若对你有帮助，欢迎赞赏——<strong class="text-foreground">金额随意，1 元也是心意</strong>。
-          </p>
-
-          <div class="my-2.5 flex justify-center">
-            <div>
-              <img :src="qrImage" alt="微信收款码" class="h-auto w-[150px] rounded-lg border border-border bg-white object-contain" @error="hideOnError" />
-              <span class="mt-1 block text-[11px] text-muted-foreground">微信扫码</span>
+          <div class="px-4 pb-3 pt-4">
+            <div class="mx-auto mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-800 dark:text-accent">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
             </div>
-          </div>
+            <h3 id="support-modal-title" class="text-[15px] font-bold text-foreground">你觉得它值多少？</h3>
 
-          <div class="mt-3 flex justify-center gap-3 border-t border-border pt-3">
-            <a href="http://techfunway.wycto.cn" target="_blank" rel="noopener noreferrer" class="text-[11px] text-brand-700 underline-offset-2 hover:underline dark:text-accent">🏠 博主首页</a>
-            <a href="http://techfunway.wycto.cn" target="_blank" rel="noopener noreferrer" class="text-[11px] text-brand-700 underline-offset-2 hover:underline dark:text-accent">📖 应用文档</a>
-          </div>
+            <p class="mb-2 mt-1 whitespace-nowrap text-[10px] leading-4 text-muted-foreground">
+              按你认可的价值支持，<strong class="text-foreground">不支持也不影响使用，全凭自愿</strong>。
+            </p>
 
-          <template v-if="showActions">
-            <p class="mt-2.5 text-[11px] leading-4 text-muted-foreground/80">已支付可点「已支持」发送一次匿名计数（与支付记录无关）</p>
+            <div class="my-1.5 flex justify-center">
+              <div>
+                <img
+                  :src="qrImage"
+                  alt="微信赞赏码"
+                  width="200"
+                  height="273"
+                  class="h-auto w-[200px] cursor-zoom-in rounded-lg border border-border bg-white p-1.5 shadow-card"
+                  @click="qrZoom = true"
+                  @error="hideOnError"
+                />
+                <span class="mt-0.5 block text-[10px] text-muted-foreground">微信扫码赞赏 · 点按放大</span>
+              </div>
+            </div>
+
+            <p class="mt-1.5 whitespace-nowrap text-[9px] leading-3 text-muted-foreground/80">
+              已支付可点「已支持」发送一次匿名计数（与支付记录无关）
+            </p>
             <p v-if="errorText" class="mt-1.5 text-xs text-rose-500">{{ errorText }}</p>
-            <div class="mt-2.5 flex justify-center gap-2.5">
-              <button class="btn-ghost min-h-9 flex-1 py-2 text-sm" @click="close">暂不支持</button>
-              <button class="btn-brand min-h-9 flex-1 py-2 text-sm" :disabled="sending" @click="confirmSupported">{{ sending ? '发送中…' : '❤ 已支持' }}</button>
+
+            <div class="mt-3 flex justify-center gap-2.5">
+              <button class="flex-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-muted" :disabled="sending" @click="close">暂不支持</button>
+              <button class="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-[13px] font-semibold text-white shadow-soft transition-opacity hover:opacity-90 disabled:opacity-50" :disabled="sending" @click="confirmSupported">
+                <svg v-if="!sending" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                {{ sending ? '发送中…' : '已支持' }}
+              </button>
             </div>
-          </template>
+          </div>
         </div>
       </div>
     </Transition>
+
+    <!-- 收款码放大：手机可长按保存或转发，避免在小图上反复扫码 -->
+    <div v-if="qrZoom" class="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4">
+      <div class="relative w-full max-w-[420px] text-center">
+        <button type="button" class="absolute -right-3 -top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-surface text-foreground shadow-card" aria-label="关闭放大收款码" @click="qrZoom = false">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <img :src="qrImage" alt="微信赞赏码放大图" class="mx-auto w-full max-w-[420px] rounded-xl bg-white p-3 shadow-card" />
+        <p class="mt-3 text-xs text-white/85">长按图片可保存或转发，再用微信扫一扫</p>
+      </div>
+    </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import request from '../api/request'
 import qrImage from '../assets/wechat-qr.png'
 
-defineProps<{
+const props = defineProps<{
   modelValue: boolean
   // 是否显示底部操作按钮（暂不支持 / 已支持）
   showActions?: boolean
@@ -54,16 +76,22 @@ defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  /** 用户点【暂不支持】或关闭：永久不再自动提示 */
+  /** 用户点【暂不支持】或关闭：只记当前版本已提示 */
   dismiss: []
-  /** 用户点【已支持】：无论上报成功与否，永久不再自动提示 */
+  /** 用户点【已支持】：永久不再自动提示 */
   seen: []
-  /** 【已支持】上报成功：永不再提示 */
+  /** 【已支持】上报成功 */
   supported: []
 }>()
 
 const sending = ref(false)
 const errorText = ref('')
+const qrZoom = ref(false)
+
+// 主弹窗关闭时一并收起放大层，避免下次打开时残留
+watch(() => props.modelValue, visible => {
+  if (!visible) qrZoom.value = false
+})
 
 const close = () => {
   emit('dismiss')

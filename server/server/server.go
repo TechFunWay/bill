@@ -119,7 +119,23 @@ func Start() {
 		os.Exit(1)
 	}
 
-	r := NewRouter(cfg, db, jwtSecret)
+	// 直连与网关分别构建路由和前端，鉴权边界完全分离。
+	directCfg := cfg
+	directCfg.FnOSApp = false
+	directCfg.GatewaySocket = ""
+	directCfg.GatewayPrefix = ""
+	directCfg.GatewayWebDir = ""
+	directRouter := NewRouter(directCfg, db, jwtSecret)
+
+	var gatewayRouter *gin.Engine
+	if cfg.FnOSApp {
+		gatewayCfg := cfg
+		if gatewayCfg.GatewayWebDir == "" {
+			gatewayCfg.GatewayWebDir = gatewayCfg.WebDir
+		}
+		gatewayCfg.WebDir = gatewayCfg.GatewayWebDir
+		gatewayRouter = NewRouter(gatewayCfg, db, jwtSecret)
+	}
 
 	// Anonymous usage statistics: daily device heartbeat plus donate_support
 	// events. Set DISABLE_STATS=true to opt out entirely.
@@ -176,9 +192,11 @@ func Start() {
 
 	servers := make([]*http.Server, 0, len(listeners))
 	for _, binding := range listeners {
-		handler := http.Handler(r)
-		if !binding.IsFnOSGateway {
-			handler = newDirectHandler(r, cfg)
+		var handler http.Handler = directRouter
+		if binding.IsFnOSGateway {
+			handler = gatewayRouter
+		} else {
+			handler = stripGatewayHeaders(handler)
 		}
 		srv := newHTTPServer(handler, binding.IsFnOSGateway)
 		servers = append(servers, srv)
@@ -263,17 +281,15 @@ func listen(cfg config.Config) ([]listenerBinding, error) {
 	return append(listeners, listenerBinding{Listener: socketListener, IsFnOSGateway: true}), nil
 }
 
-func newDirectHandler(handler http.Handler, cfg config.Config) http.Handler {
-	if !cfg.FnOSApp {
-		return handler
-	}
-	prefix := strings.TrimSuffix(cfg.GatewayPrefix, "/") + "/"
+// stripGatewayHeaders 防止客户端伪造飞牛身份，所有直连请求都先剥掉网关头。
+func stripGatewayHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			http.Redirect(w, r, prefix, http.StatusTemporaryRedirect)
-			return
+		for name := range r.Header {
+			if strings.HasPrefix(strings.ToLower(name), "x-trim-") {
+				delete(r.Header, name)
+			}
 		}
-		handler.ServeHTTP(w, r)
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -379,16 +395,37 @@ func NewRouter(cfg config.Config, db *gorm.DB, jwtSecret string) *gin.Engine {
 		// Gateway trampoline: served on the gateway prefix with the real
 		// service port injected, it exchanges the fnOS gateway session for a
 		// one-time ticket and sends the browser to the plain TCP listener.
-		appGroup.GET("/fnos-entry.html", func(c *gin.Context) {
-			data, err := os.ReadFile(filepath.Join(cfg.WebDir, "fnos-entry.html"))
-			if err != nil {
-				c.String(http.StatusNotFound, "未找到飞牛登录跳板页")
+		if cfg.FnOSApp {
+			appGroup.GET("/fnos-entry.html", func(c *gin.Context) {
+				data, err := os.ReadFile(filepath.Join(cfg.WebDir, "fnos-entry.html"))
+				if err != nil {
+					c.String(http.StatusNotFound, "未找到飞牛登录跳板页")
+					return
+				}
+				page := strings.ReplaceAll(string(data), "__APP_PORT__", strconv.Itoa(cfg.Port))
+				c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(page))
+			})
+		}
+		r.NoRoute(func(c *gin.Context) {
+			path := c.Request.URL.Path
+			prefix := strings.TrimSuffix(cfg.GatewayPrefix, "/")
+			// API 与入口边界未知路径一律 404，不能回落成 SPA。
+			if path == "/api" || strings.HasPrefix(path, "/api/") {
+				c.Status(http.StatusNotFound)
 				return
 			}
-			page := strings.ReplaceAll(string(data), "__APP_PORT__", strconv.Itoa(cfg.Port))
-			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(page))
-		})
-		r.NoRoute(func(c *gin.Context) {
+			if cfg.FnOSApp && (path == prefix+"/api" || strings.HasPrefix(path, prefix+"/api/")) {
+				c.Status(http.StatusNotFound)
+				return
+			}
+			if !cfg.FnOSApp && (path == "/app" || strings.HasPrefix(path, "/app/") || path == "/fnos-entry.html") {
+				c.Status(http.StatusNotFound)
+				return
+			}
+			if cfg.FnOSApp && path != prefix && !strings.HasPrefix(path, prefix+"/") {
+				c.Status(http.StatusNotFound)
+				return
+			}
 			if !cfg.FnOSApp || c.Request.URL.Path == strings.TrimSuffix(cfg.GatewayPrefix, "/") || strings.HasPrefix(c.Request.URL.Path, strings.TrimSuffix(cfg.GatewayPrefix, "/")+"/") {
 				// 网关域上把标志注入入口 HTML：前端据此跳过 Authorization 头
 				//（飞牛接入层会把它当成自己的会话令牌拦掉），会话改走服务端

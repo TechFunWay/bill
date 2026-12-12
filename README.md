@@ -250,7 +250,7 @@
 2. **下载** `techfunway-bill_v<版本>_amd64.fpk`（Intel / AMD）或 `techfunway-bill_v<版本>_arm64.fpk`（ARM）。
 3. **安装**：飞牛桌面 → 应用中心 → 右上角「手动安装」→ 选择下载的 `.fpk` → 等待完成。
 4. **打开**：装好后桌面出现「账单」图标，点开即用。走飞牛统一网关，**不用记端口、不用自己输地址**。
-5. **登录**：可以点「使用飞牛 NAS 登录」，也可以普通账号密码注册登录。
+5. **登录**：桌面网关入口支持「使用飞牛 NAS 登录」和应用账号密码；局域网 `http://<飞牛IP>:8907` 是独立直连入口，只支持应用账号密码注册登录，不暴露飞牛登录接口。
 6. **数据位置**：存在飞牛的应用数据目录（`/vol1/@appdata/techfunway-bill/`），**卸载应用不会删数据**，重装 / 升级都不丢。
 
 ### 7. 启动参数逐项说明
@@ -270,6 +270,7 @@
 | `-fnos-app` | 关 | 以飞牛统一网关模式运行（走 Unix Socket） | **只在飞牛上由安装包自动加**，手动部署不要用 |
 | `-gateway-socket` | 空 | 飞牛网关 Socket 路径（配合 `-fnos-app`） | 同上，飞牛安装包自动填 |
 | `-gateway-prefix` | `/app/techfunway-bill` | 飞牛网关路径前缀（配合 `-fnos-app`） | 同上，一般不改 |
+| `-gateway-web-dir` | 空（回退 `web-dir`） | 飞牛网关前缀版前端目录 | 飞牛安装包自动设置为 `ui/`，直连版前端放在 `www/` |
 | `-reset-admin-password` | — | 把管理员密码重置为 `admin123` 后退出 | 忘记管理员密码时用，**用完记得登录改掉** |
 | `-version` | — | 打印版本号后退出 | 想知道装的是哪个版本 |
 | `-help` / `-h` | — | 打印全部参数说明后退出 | 忘了参数怎么写 |
@@ -399,7 +400,7 @@ make build
 ```bash
 make build-all      # Linux、macOS、Windows
 make build-docker   # 从 build-all 产物离线构建当前架构的 techfunways/bill 本地镜像
-make fnpack         # 飞牛 fnOS amd64/arm64，需要 Docker 与 fnpack
+make fnpack         # 飞牛 fnOS x86/arm64 签名双入口包，使用本机 zig cc 与 fnpack
 ```
 
 发行产物位于 `release/<VERSION>/`，其中包含两个可直接部署的 compose 文件：

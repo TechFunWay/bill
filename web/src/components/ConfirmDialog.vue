@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="modelValue" class="fixed inset-0 z-50 flex items-center justify-center" @click.self="handleCancel">
+      <div v-if="modelValue" class="fixed inset-0 z-50 flex items-center justify-center">
         <div class="absolute inset-0 bg-black bg-opacity-50"></div>
         <div class="relative dialog-panel p-6 w-full max-w-sm mx-4">
           <h3 class="text-lg font-bold text-foreground mb-2">{{ title }}</h3>
