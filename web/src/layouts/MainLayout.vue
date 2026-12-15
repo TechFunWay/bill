@@ -86,8 +86,8 @@
 
     <Modal v-model="showSecurityModal" title="设置安全问题" :closable="false"><div class="space-y-4"><p class="text-sm leading-relaxed text-muted-foreground">你还没有设置安全问题。设置后，忘记密码时可安全找回账户。</p><div class="flex gap-3"><button class="btn-ghost flex-1" @click="dismissSecurityPrompt">稍后再说</button><button class="btn-brand flex-1" @click="goToSecurityQuestions">去设置</button></div></div></Modal>
 
-    <!-- 支持浮动按钮：手机端靠左，避免遮挡列表右侧的编辑/删除操作 -->
-    <button class="fixed bottom-20 left-4 z-40 flex min-h-10 items-center gap-1.5 rounded-full bg-surface px-3.5 shadow-card ring-1 ring-border transition-transform hover:scale-105 lg:bottom-6 lg:left-auto lg:right-6" aria-label="支持作者" @click="openSupportModal">
+    <!-- 支持浮动按钮：仅桌面右下角保留；手机端用顶部横幅入口，避免遮挡列表操作 -->
+    <button class="fixed bottom-6 right-6 z-40 hidden min-h-10 items-center gap-1.5 rounded-full bg-surface px-3.5 shadow-card ring-1 ring-border transition-transform hover:scale-105 lg:flex" aria-label="支持作者" @click="openSupportModal">
       <svg class="h-4 w-4 text-rose-500" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
       <span class="text-[13px] font-bold">支持作者</span>
     </button>

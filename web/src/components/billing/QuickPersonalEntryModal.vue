@@ -86,10 +86,10 @@
       <CategoryPicker v-if="form.kind !== 'transfer'" v-model="form.category" :kind="form.kind" :categories="categories" />
       <PersonalTagInput v-if="form.kind !== 'transfer'" v-model="form.tag_ids" :tags="tags" @created="handleTagCreated" />
 
-      <label class="form-field">
+      <div class="form-field">
         <span>发生时间</span>
-        <input v-model="form.occurred_at" required type="datetime-local" class="input-field" />
-      </label>
+        <DateTimeField v-model="form.occurred_at" mode="datetime" required aria-label="发生时间" />
+      </div>
 
       <label class="form-field">
         <span>备注 <small>可选</small></span>
@@ -114,6 +114,7 @@ import { billingApi, type PersonalAccount, type PersonalCategory, type PersonalK
 import { apiMessage, formatMoney, loadEntryDefaults, moneyToCents, pickLastUsed, saveEntryDefaults, toLocalInput } from '../../utils/billing'
 import Modal from '../Modal.vue'
 import CategoryPicker from './CategoryPicker.vue'
+import DateTimeField from './DateTimeField.vue'
 import PersonalTagInput from './PersonalTagInput.vue'
 
 const props = defineProps<{ modelValue: boolean }>()

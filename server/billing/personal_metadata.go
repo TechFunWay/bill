@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -632,8 +633,21 @@ func handleListPersonalTags(db *gorm.DB) gin.HandlerFunc {
 				return
 			}
 		}
+		// 使用频率高的标签排前面（粉丝反馈）。同频按名称升序，保持原来的稳定顺序。
+		sortPersonalTagsByUsage(items)
 		response.Success(c, items)
 	}
+}
+
+// sortPersonalTagsByUsage orders tags by how many personal transactions use
+// them (descending), then by name (ascending) for deterministic ties.
+func sortPersonalTagsByUsage(items []PersonalTag) {
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].TransactionCount != items[j].TransactionCount {
+			return items[i].TransactionCount > items[j].TransactionCount
+		}
+		return items[i].Name < items[j].Name
+	})
 }
 func handleCreatePersonalTag(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {

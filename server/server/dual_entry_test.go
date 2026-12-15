@@ -77,7 +77,7 @@ func TestDualEntryIsolation(t *testing.T) {
 
 func TestStripGatewayHeaders(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for _, name := range []string{"X-Trim-Userid", "X-Trim-Username", "X-Trim-Isadmin", "X-Trim-Custom"} {
+		for _, name := range []string{"X-Trim-Userid", "X-Trim-Username", "X-Trim-Isadmin", "X-Trim-Custom", "X-Forwarded-For", "X-Real-IP", "Forwarded"} {
 			if r.Header.Get(name) != "" {
 				t.Errorf("%s was not stripped", name)
 			}
@@ -88,9 +88,53 @@ func TestStripGatewayHeaders(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	for _, name := range []string{"X-Trim-Userid", "X-Trim-Username", "X-Trim-Isadmin", "X-Trim-Custom"} {
+	for _, name := range []string{"X-Trim-Userid", "X-Trim-Username", "X-Trim-Isadmin", "X-Trim-Custom", "X-Forwarded-For", "X-Real-IP", "Forwarded"} {
 		req.Header.Set(name, "forged")
 	}
 	req.Header.Set("X-Keep", "yes")
 	stripGatewayHeaders(next).ServeHTTP(httptest.NewRecorder(), req)
+}
+
+// 直连端口上伪造来源 IP 头不能换限流桶：剥头后 ClientIP 回到 RemoteAddr。
+func TestDirectClientIPAndRateLimitIgnoreForwardedHeaders(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	probe := gin.New()
+	probe.GET("/ip", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+	req := httptest.NewRequest(http.MethodGet, "/ip", nil)
+	req.RemoteAddr = "192.0.2.10:54321"
+	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	req.Header.Set("X-Real-IP", "203.0.113.9")
+	req.Header.Set("Forwarded", "for=203.0.113.9")
+	rec := httptest.NewRecorder()
+	stripGatewayHeaders(probe).ServeHTTP(rec, req)
+	if got := rec.Body.String(); got != "192.0.2.10" {
+		t.Fatalf("ClientIP after stripping = %q, want RemoteAddr IP 192.0.2.10", got)
+	}
+
+	// 同一真实来源换一组伪造 XFF，仍然共用同一个公开接口限流桶。
+	_, db, dir := setupTestRouter(t)
+	secret, err := sysconfig.GetConfig(db, "jwt_secret", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := stripGatewayHeaders(NewRouter(config.Config{
+		CORSOrigin: "*",
+		RateLimit:  1,
+		UploadDir:  filepath.Join(dir, "uploads"),
+	}, db, secret))
+	send := func(xff string) int {
+		r := httptest.NewRequest(http.MethodGet, "/api/qrcode?content=hello", nil)
+		r.RemoteAddr = "192.0.2.10:54321"
+		r.Header.Set("X-Forwarded-For", xff)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		return w.Code
+	}
+	if got := send("203.0.113.1"); got != http.StatusOK {
+		t.Fatalf("first request with spoofed XFF = %d, want 200", got)
+	}
+	if got := send("203.0.113.2"); got != http.StatusTooManyRequests {
+		t.Fatalf("second request with a different spoofed XFF = %d, want 429 (must share RemoteAddr bucket)", got)
+	}
 }

@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { billingApi, type PersonalTag } from '../../api/billing'
-import { apiMessage } from '../../utils/billing'
+import { apiMessage, sortTagsByUsage } from '../../utils/billing'
 
 const props = defineProps<{ modelValue: number[]; tags: PersonalTag[] }>()
 const emit = defineEmits<{ 'update:modelValue': [value: number[]]; created: [tag: PersonalTag] }>()
@@ -32,7 +32,7 @@ const query = ref(''), creating = ref(false), error = ref('')
 const selectedTags = computed(() => props.modelValue.map(id => props.tags.find(tag => tag.id === id)).filter((tag): tag is PersonalTag => Boolean(tag)))
 const suggestions = computed(() => {
   const keyword = query.value.trim().toLowerCase()
-  return props.tags.filter(tag => !props.modelValue.includes(tag.id) && (!keyword || tag.name.toLowerCase().includes(keyword))).slice(0, 10)
+  return sortTagsByUsage(props.tags).filter(tag => !props.modelValue.includes(tag.id) && (!keyword || tag.name.toLowerCase().includes(keyword))).slice(0, 10)
 })
 
 function add(id: number) { if (!props.modelValue.includes(id)) emit('update:modelValue', [...props.modelValue, id]); query.value = ''; error.value = '' }

@@ -285,7 +285,11 @@ func listen(cfg config.Config) ([]listenerBinding, error) {
 func stripGatewayHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for name := range r.Header {
-			if strings.HasPrefix(strings.ToLower(name), "x-trim-") {
+			lower := strings.ToLower(name)
+			// 网关头只在网关 socket 上可信；来源 IP 头（XFF / X-Real-IP / Forwarded）
+			// 在直连端口可被任意伪造，剥掉后限流才能按真实来源计数。
+			if strings.HasPrefix(lower, "x-trim-") || lower == "x-forwarded-for" ||
+				lower == "x-real-ip" || lower == "forwarded" {
 				delete(r.Header, name)
 			}
 		}

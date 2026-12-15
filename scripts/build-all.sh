@@ -16,6 +16,7 @@ echo "Building frontend..."
 cd web && npm ci && npm run build && cd ..
 
 echo "Copying frontend..."
+mkdir -p server/static
 rm -rf server/static/dist
 cp -r web/dist server/static/dist
 
@@ -59,19 +60,28 @@ for PLATFORM in "${PLATFORMS[@]}"; do
   echo "Building ${OUTPUT_NAME}..."
 
   if [ "$GOOS" = "linux" ]; then
-    # Local cross-compilation with musl-cross (static CGO binaries).
-    case "$GOARCH" in
-      amd64) CC_COMPILER="x86_64-linux-musl-gcc" ;;
-      arm64) CC_COMPILER="aarch64-linux-musl-gcc" ;;
-      *) echo "Unsupported linux arch: ${GOARCH}"; exit 1 ;;
-    esac
-    if ! command -v "$CC_COMPILER" >/dev/null 2>&1; then
-      echo "Error: ${CC_COMPILER} not found."
-      echo "Install with: brew install FiloSottile/musl-cross/musl-cross"
+    # Linux 交叉编译统一用本机 zig cc（2026-12-06 用户定调）：不再依赖
+    # x86_64-linux-musl-gcc / aarch64-linux-musl-gcc 这两个 musl-cross 包装命令。
+    ZIG_BIN="${ZIG:-}"
+    if [ -z "$ZIG_BIN" ]; then
+      for cand in "$ROOT_DIR"/../tmp/tools/zig-*/zig "$HOME"/tools/zig/zig "$(command -v zig 2>/dev/null || true)"; do
+        if [ -x "$cand" ]; then ZIG_BIN="$cand"; break; fi
+      done
+    fi
+    if [ -z "$ZIG_BIN" ] || [ ! -x "$ZIG_BIN" ]; then
+      echo "Error: zig not found. Install zig or set ZIG=/path/to/zig" >&2
       exit 1
     fi
+    case "$GOARCH" in
+      amd64) ZIG_TARGET="x86_64-linux-musl" ;;
+      arm64) ZIG_TARGET="aarch64-linux-musl" ;;
+      *) echo "Unsupported linux arch: ${GOARCH}"; exit 1 ;;
+    esac
+    export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-${ROOT_DIR}/../tmp/tools/zig-cache}"
+    export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-${ROOT_DIR}/../tmp/tools/zig-cache-local}"
+    mkdir -p "$ZIG_GLOBAL_CACHE_DIR" "$ZIG_LOCAL_CACHE_DIR"
     cd server
-    GOCACHE="$LOCAL_GOCACHE" CGO_ENABLED=1 GOOS=$GOOS GOARCH=$GOARCH CC="$CC_COMPILER" \
+    GOCACHE="$LOCAL_GOCACHE" CGO_ENABLED=1 GOOS=$GOOS GOARCH=$GOARCH CC="$ZIG_BIN cc -target $ZIG_TARGET" \
       go build -ldflags "${LDFLAGS} -extldflags -static" -o "${BINARY_NAME}" .
     cd "$ROOT_DIR"
   elif [ "$GOOS" = "windows" ]; then

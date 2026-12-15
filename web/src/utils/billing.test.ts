@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { centsToMoney, isSplitValid, loadEntryDefaults, moneyToCents, pickLastUsed, saveEntryDefaults, splitByWeights, splitEqually, splitExactly } from './billing'
+import { centsToMoney, isSplitValid, loadEntryDefaults, moneyToCents, pickLastUsed, saveEntryDefaults, sortTagsByUsage, splitByWeights, splitEqually, splitExactly } from './billing'
 
 describe('money conversion', () => {
   it('converts decimal money without floating point leakage', () => {
@@ -85,5 +85,20 @@ describe('last-entry defaults', () => {
     expect(pickLastUsed(undefined, [3], 0)).toBe(0)
     expect(pickLastUsed('餐饮', ['餐饮', '交通'], '')).toBe('餐饮')
     expect(pickLastUsed('已删分类', ['餐饮'], '')).toBe('')
+  })
+})
+
+describe('tag usage ordering', () => {
+  it('puts the most-used tags first and breaks ties by name', () => {
+    const tags = [
+      { id: 1, name: '出差', transaction_count: 3 },
+      { id: 2, name: '报销', transaction_count: 5 },
+      { id: 3, name: '旅行' },
+      { id: 4, name: '聚餐', transaction_count: 3 },
+      { id: 5, name: '宠物', transaction_count: 5 },
+    ]
+    expect(sortTagsByUsage(tags).map(tag => tag.name)).toEqual(['宠物', '报销', '出差', '聚餐', '旅行'])
+    // 不改原数组，调用方仍可依赖接口返回顺序。
+    expect(tags[0].name).toBe('出差')
   })
 })

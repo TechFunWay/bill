@@ -81,6 +81,20 @@ export function toLocalInput(value?: string | Date) {
   return shifted.toISOString().slice(0, 16)
 }
 
+export interface UsageTag {
+  name: string
+  transaction_count?: number
+}
+
+/** 使用频率高的标签排前面；同频按名称升序（与接口排序保持一致）。 */
+export function sortTagsByUsage<T extends UsageTag>(tags: T[]): T[] {
+  return [...tags].sort((a, b) => {
+    const usageDiff = (b.transaction_count || 0) - (a.transaction_count || 0)
+    if (usageDiff !== 0) return usageDiff
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+  })
+}
+
 export function formatDate(value: string) {
   if (!value) return ''
   return new Intl.DateTimeFormat('zh-CN', {

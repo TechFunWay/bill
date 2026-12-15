@@ -289,7 +289,17 @@ func TestPersonalTransferAndCreditCardReminder(t *testing.T) {
 		t.Fatalf("out-of-range billing day = %d, want 400", got)
 	}
 
-	expense := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": creditID, "kind": "expense", "amount_cents": 30000, "category": "餐饮", "occurred_at": time.Now().Format("2006-01-02T15:04")})
+	// 消费与还款都要落在「本期账单」的区间内，否则测试会随运行日期漂移：
+	// 账单日 5 日、还款日 23 日，当前账单区间是上一个账单日之后到本月账单日；
+	// 取该期账单所在月份的 1 日，必然落在区间内。
+	now := time.Now()
+	dueMonth := time.Date(now.Year(), now.Month(), 1, 12, 0, 0, 0, time.Local)
+	if now.Day() > 23 {
+		dueMonth = dueMonth.AddDate(0, 1, 0)
+	}
+	occurredAt := dueMonth.Format("2006-01-02T15:04")
+
+	expense := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": creditID, "kind": "expense", "amount_cents": 30000, "category": "餐饮", "occurred_at": occurredAt})
 	if expense.Code != http.StatusOK {
 		t.Fatalf("create expense: %d %s", expense.Code, expense.Body.String())
 	}
@@ -297,7 +307,7 @@ func TestPersonalTransferAndCreditCardReminder(t *testing.T) {
 	if got := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": debitID, "kind": "transfer", "amount_cents": 10000}).Code; got != http.StatusBadRequest {
 		t.Fatalf("transfer to the same account = %d, want 400", got)
 	}
-	transfer := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": creditID, "kind": "transfer", "amount_cents": 10000, "note": "还信用卡"})
+	transfer := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": creditID, "kind": "transfer", "amount_cents": 10000, "note": "还信用卡", "occurred_at": occurredAt})
 	transferData := billingData(t, transfer.Code, transfer.Body.String())
 	if transferData["target_account_name"] != "账单信用卡" || transferData["category"] != "账户转账" {
 		t.Fatalf("transfer response missing relations: %s", transfer.Body.String())
@@ -342,7 +352,7 @@ func TestPersonalTransferAndCreditCardReminder(t *testing.T) {
 	}
 
 	// 再转账 20000 把本期欠款还清后，提醒应该消失。
-	repaid := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": creditID, "kind": "transfer", "amount_cents": 20000})
+	repaid := doJSON(r, http.MethodPost, "/api/billing/personal/transactions", token, map[string]interface{}{"account_id": debitID, "target_account_id": creditID, "kind": "transfer", "amount_cents": 20000, "occurred_at": occurredAt})
 	if repaid.Code != http.StatusOK {
 		t.Fatalf("second transfer: %d %s", repaid.Code, repaid.Body.String())
 	}
@@ -597,8 +607,8 @@ func TestSharedSettlementDirectionAndLedgerBalance(t *testing.T) {
 	for _, raw := range detail["balances"].([]interface{}) {
 		balance := raw.(map[string]interface{})
 		gotBalances[balance["username"].(string)] = map[string]float64{
-			"balance":         balance["balance_cents"].(float64),
-			"advanced_cents":  balance["advanced_cents"].(float64),
+			"balance":        balance["balance_cents"].(float64),
+			"advanced_cents": balance["advanced_cents"].(float64),
 			"received_cents": balance["received_cents"].(float64),
 		}
 	}

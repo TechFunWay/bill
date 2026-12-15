@@ -37,7 +37,7 @@
           <label class="filter-field"><span>类型</span><select v-model="filters.kind" class="input-field"><option value="">全部</option><option value="expense">支出</option><option value="income">收入</option><option value="transfer">转账</option></select></label>
           <label class="filter-field"><span>分类</span><select v-model="filters.category" class="input-field"><option value="">全部</option><option v-for="item in allCategoryNames" :key="item">{{ item }}</option></select></label>
           <label class="filter-field"><span>标签</span><select v-model="filters.tag_id" class="input-field"><option value="">全部</option><option v-for="item in tags" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-          <label class="filter-field"><span>日期范围</span><div class="grid grid-cols-1 gap-2 sm:grid-cols-2"><input v-model="filters.start" type="date" class="input-field px-3" aria-label="开始日期" /><input v-model="filters.end" type="date" class="input-field px-3" aria-label="结束日期" /></div></label>
+          <div class="filter-field"><span>日期范围</span><div class="grid grid-cols-1 gap-2 sm:grid-cols-2"><DateTimeField v-model="filters.start" mode="date" aria-label="开始日期" placeholder="开始日期" clearable /><DateTimeField v-model="filters.end" mode="date" aria-label="结束日期" placeholder="结束日期" clearable /></div></div>
           <div class="flex items-end gap-2 sm:col-span-2 xl:col-span-1"><button type="button" class="btn-ghost min-h-9 flex-1 px-3" :disabled="!activeFilterCount" @click="resetFilters">重置</button><button type="button" class="btn-brand min-h-9 flex-1 px-4" @click="applyFilters">筛选</button></div>
           </div>
         </MobileFilterDisclosure>
@@ -106,7 +106,7 @@
         <label class="form-field"><span>金额</span><div class="relative"><span class="absolute left-4 top-1/2 -translate-y-1/2 font-semibold text-muted-foreground">¥</span><input v-model="form.amount" required inputmode="decimal" class="input-field pl-9 text-lg font-bold" placeholder="0.00" /></div></label>
         <CategoryPicker v-if="form.kind !== 'transfer'" v-model="form.category" :kind="form.kind" :categories="categories" />
         <PersonalTagInput v-if="form.kind !== 'transfer'" v-model="form.tag_ids" :tags="tags" @created="handleTagCreated" />
-        <label class="form-field"><span>发生时间</span><input v-model="form.occurred_at" required type="datetime-local" class="input-field" /></label>
+        <div class="form-field"><span>发生时间</span><DateTimeField v-model="form.occurred_at" mode="datetime" required aria-label="发生时间" /></div>
         <label class="form-field"><span>备注 <small>可选</small></span><textarea v-model="form.note" class="input-field min-h-24 resize-y" maxlength="500" placeholder="记录这笔钱的用途"></textarea></label>
         <BillAttachments v-model="form.attachments" @uploading="attachmentUploading = $event" />
         <p v-if="formError" role="alert" class="text-sm text-rose-600">{{ formError }}</p>
@@ -131,6 +131,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 import Toast from '../components/Toast.vue'
 import CategoryIcon from '../components/billing/CategoryIcon.vue'
 import CategoryPicker from '../components/billing/CategoryPicker.vue'
+import DateTimeField from '../components/billing/DateTimeField.vue'
 import PersonalTagInput from '../components/billing/PersonalTagInput.vue'
 import BillAttachments from '../components/billing/BillAttachments.vue'
 import ImportBillsModal from '../components/billing/ImportBillsModal.vue'

@@ -14,14 +14,14 @@
           </select>
           <small id="ledger-filter-hint" class="sr-only">留空将统计全部个人账本</small>
         </label>
-        <label class="filter-field">
+        <div class="filter-field">
           <span>开始日期</span>
-          <input v-model="filters.start" type="date" class="input-field" />
-        </label>
-        <label class="filter-field">
+          <DateTimeField v-model="filters.start" mode="date" aria-label="开始日期" placeholder="开始日期" clearable />
+        </div>
+        <div class="filter-field">
           <span>结束日期</span>
-          <input v-model="filters.end" type="date" class="input-field" />
-        </label>
+          <DateTimeField v-model="filters.end" mode="date" aria-label="结束日期" placeholder="结束日期" clearable />
+        </div>
         <button class="btn-brand min-h-9 self-end xl:min-w-28" :disabled="loading">
           <svg v-if="loading" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3"/><path class="opacity-75" d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg>
           {{ loading ? '统计中' : '应用筛选' }}
@@ -112,6 +112,7 @@ import { apiMessage, formatMoney } from '../utils/billing'
 import PageHeader from '../components/PageHeader.vue'
 import Toast from '../components/Toast.vue'
 import MobileFilterDisclosure from '../components/MobileFilterDisclosure.vue'
+import DateTimeField from '../components/billing/DateTimeField.vue'
 
 interface Summary { income_cents: number; expense_cents: number; balance_cents: number; count: number }
 interface CategoryStat { category: string; amount_cents: number; count: number }
