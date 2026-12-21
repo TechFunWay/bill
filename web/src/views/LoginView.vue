@@ -17,24 +17,18 @@
         <template #icon>
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V8a4 4 0 118 0v3"/></svg>
         </template>
-        <template #labelRight>
-          <router-link to="/forgot-password" class="text-xs font-medium text-brand-300 hover:text-brand-200 transition-colors">忘记密码？</router-link>
-        </template>
       </AuthField>
 
-      <div class="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 sm:rounded-xl sm:px-3.5 sm:py-3">
-        <div class="flex items-center justify-between gap-2 sm:gap-3">
-          <label class="inline-flex min-h-7 cursor-pointer items-center gap-2 text-xs font-medium text-white sm:min-h-9 sm:text-sm">
-            <input
-              v-model="rememberLogin"
-              type="checkbox"
-              class="h-4 w-4 rounded border-white/30 accent-brand-400 focus-visible:ring-2 focus-visible:ring-brand-300/70"
-            />
-            记住登录
-          </label>
-          <span class="text-[11px] text-white/70 sm:text-xs">{{ authStore.loginExpiryDays }} 天内免登录</span>
-        </div>
-        <p class="text-[11px] text-white/65 sm:text-xs">仅保存登录凭证，不会保存密码</p>
+      <div class="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 sm:gap-3 sm:rounded-xl sm:px-3.5 sm:py-2">
+        <label class="inline-flex min-h-6 cursor-pointer items-center gap-2 text-xs font-medium text-white sm:min-h-7 sm:text-sm">
+          <input
+            v-model="rememberLogin"
+            type="checkbox"
+            class="h-4 w-4 rounded border-white/30 accent-brand-400 focus-visible:ring-2 focus-visible:ring-brand-300/70"
+          />
+          记住登录
+        </label>
+        <span class="text-[11px] text-white/70 sm:text-xs">{{ authStore.loginExpiryDays }} 天内免登录</span>
       </div>
 
       <transition enter-active-class="transition duration-200" enter-from-class="opacity-0 -translate-y-1" leave-active-class="transition duration-150" leave-to-class="opacity-0">
@@ -52,6 +46,7 @@
       <button v-if="fnosEnabled" type="button" :disabled="loading" @click="handleFnOSLogin" class="inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-white/15 bg-transparent px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/70 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm">
         {{ loading ? '正在获取飞牛账号…' : '使用飞牛 NAS 登录' }}
       </button>
+
     </form>
 
     <Teleport to="body">
@@ -73,9 +68,14 @@
       </transition>
     </Teleport>
 
-    <template #footer v-if="authStore.allowRegister">
-      还没有账号？
-      <router-link to="/register" class="font-semibold text-brand-300 hover:text-brand-200 transition-colors">立即注册</router-link>
+    <template #footer>
+      <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 sm:gap-x-3">
+        <router-link to="/forgot-password" class="font-medium text-brand-300 transition-colors hover:text-brand-200">忘记密码？</router-link>
+        <template v-if="authStore.allowRegister">
+          <span aria-hidden="true" class="text-white/20">|</span>
+          <span>还没有账号？<router-link to="/register" class="font-semibold text-brand-300 transition-colors hover:text-brand-200">立即注册</router-link></span>
+        </template>
+      </div>
     </template>
   </AuthShell>
 </template>

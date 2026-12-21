@@ -10,6 +10,7 @@
         </span>
         <div><div class="font-display text-base font-extrabold tracking-tight">账单</div><div class="sidebar-muted font-mono text-[9px] uppercase tracking-[0.16em]">Bill Ledger</div></div>
       </RouterLink>
+      <div v-if="versionInfo" class="sidebar-version mt-1.5 px-1.5 font-mono text-[9px] uppercase tracking-wider">{{ versionInfo }}</div>
 
       <div class="sidebar-panel mx-1.5 mt-4 rounded-2xl border p-3">
         <p class="sidebar-muted font-mono text-[9px] uppercase tracking-[0.16em]">Today</p>
@@ -31,26 +32,22 @@
         </template>
       </nav>
 
-      <div class="sidebar-profile rounded-[1.25rem] border p-2.5">
-        <div class="flex items-center gap-2.5">
-          <span class="avatar">{{ userInitial }}</span>
-          <div class="min-w-0 flex-1"><div class="truncate text-[13px] font-bold">{{ authStore.user?.username }}</div><div class="sidebar-muted text-[11px]">{{ authStore.isAdmin ? '管理员' : '普通用户' }}</div></div>
-          <button class="sidebar-logout icon-button" aria-label="退出登录" @click="logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 17l5-5-5-5m5 5H3m10-9h6v18h-6"/></svg></button>
-        </div>
-        <div v-if="versionInfo" class="sidebar-version mt-2 border-t pt-1.5 text-center font-mono text-[9px] uppercase tracking-wider">{{ versionInfo }}</div>
-      </div>
     </aside>
 
     <div class="min-h-dvh min-w-0 lg:pl-60">
       <header class="app-header sticky top-0 z-20 flex h-14 items-center justify-between bg-background/88 px-3 backdrop-blur-xl lg:h-14 lg:px-6">
         <div class="flex min-w-0 items-center gap-3">
           <RouterLink to="/admin" class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-brand-700 shadow-soft dark:bg-brand-800 dark:text-accent lg:hidden" aria-label="返回首页"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"/></svg></RouterLink>
-          <div class="min-w-0"><p class="hidden font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground lg:block">Bill Ledger</p><h1 class="truncate font-display text-base font-extrabold tracking-tight lg:text-lg">{{ currentTitle }}</h1></div>
+          <div class="min-w-0"><p class="font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground"><span class="hidden lg:inline">Bill Ledger</span><span class="lg:hidden">{{ versionInfo || 'Bill Ledger' }}</span></p><h1 class="truncate font-display text-base font-extrabold tracking-tight lg:text-lg">{{ currentTitle }}</h1></div>
         </div>
         <div class="flex items-center gap-1.5">
           <UiThemeToggle />
-          <div ref="menuRef" class="relative lg:hidden">
-            <button class="flex min-h-10 items-center gap-2 rounded-full px-1.5 transition-colors hover:bg-muted" :aria-expanded="menuOpen" aria-haspopup="menu" aria-label="打开用户菜单" @click.stop="menuOpen = !menuOpen"><span class="avatar h-8 w-8">{{ userInitial }}</span><svg class="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"/></svg></button>
+          <div ref="menuRef" class="relative">
+            <button type="button" class="flex min-h-10 items-center gap-2 rounded-full px-1.5 transition-colors hover:bg-muted sm:px-2.5" :aria-expanded="menuOpen" aria-haspopup="menu" aria-label="打开用户菜单" @click.stop="menuOpen = !menuOpen">
+              <span class="avatar h-8 w-8">{{ userInitial }}</span>
+              <span class="hidden min-w-0 text-left leading-tight sm:block"><span class="block max-w-28 truncate text-[13px] font-semibold text-foreground">{{ authStore.user?.username }}</span><span class="block text-[10px] text-muted-foreground">{{ authStore.isAdmin ? '管理员' : '普通用户' }}</span></span>
+              <svg class="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"/></svg>
+            </button>
             <Transition enter-active-class="transition duration-150" enter-from-class="scale-95 opacity-0" leave-active-class="transition duration-100" leave-to-class="scale-95 opacity-0">
               <div v-if="menuOpen" class="absolute right-0 mt-2 w-52 origin-top-right rounded-xl border border-border bg-surface p-2 shadow-xl">
                 <RouterLink to="/admin/profile" class="menu-item" @click="menuOpen = false">个人资料</RouterLink>
@@ -66,7 +63,7 @@
       </header>
 
       <main id="main-content" ref="mainRef" tabindex="-1" class="min-w-0 w-full overflow-x-clip p-3 pb-24 outline-none lg:px-6 lg:py-5 lg:pb-8">
-        <!-- 赞赏横幅：管理员可见；已支持当前版本或关闭当前版本后隐藏，升级后重新出现。 -->
+        <!-- 赞赏横幅只在首页（总览）给管理员展示；其他页面不再出现支持入口。已支持当前版本或关闭当前版本后隐藏，升级后重新出现。 -->
         <!-- 支持作者横幅：细提示条，按 2026-12-11 统一口径，按钮只写「支持作者」。 -->
         <div v-if="showDonateBanner" class="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs">
           <span class="min-w-0 text-foreground">❤ <button class="font-semibold text-brand-700 hover:underline dark:text-accent" @click="openSupportModal">支持作者</button><span class="hidden sm:inline">（不支持也不影响使用）</span><span class="sm:hidden">，不支持也不影响使用</span>。</span>
@@ -86,12 +83,6 @@
 
     <Modal v-model="showSecurityModal" title="设置安全问题" :closable="false"><div class="space-y-4"><p class="text-sm leading-relaxed text-muted-foreground">你还没有设置安全问题。设置后，忘记密码时可安全找回账户。</p><div class="flex gap-3"><button class="btn-ghost flex-1" @click="dismissSecurityPrompt">稍后再说</button><button class="btn-brand flex-1" @click="goToSecurityQuestions">去设置</button></div></div></Modal>
 
-    <!-- 支持浮动按钮：仅桌面右下角保留；手机端用顶部横幅入口，避免遮挡列表操作 -->
-    <button class="fixed bottom-6 right-6 z-40 hidden min-h-10 items-center gap-1.5 rounded-full bg-surface px-3.5 shadow-card ring-1 ring-border transition-transform hover:scale-105 lg:flex" aria-label="支持作者" @click="openSupportModal">
-      <svg class="h-4 w-4 text-rose-500" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-      <span class="text-[13px] font-bold">支持作者</span>
-    </button>
-
     <!-- 支持弹窗 -->
     <SupportModal v-model="showSupportModal" show-actions @seen="onSupportIntent" @dismiss="onSupportDismiss" @supported="onSupportConfirmed" />
   </div>
@@ -105,7 +96,7 @@ import { getVersion } from '../api/config'
 import UiThemeToggle from '../components/ui/ThemeToggle.vue'
 import Modal from '../components/Modal.vue'
 import SupportModal from '../components/SupportModal.vue'
-import { getBannerDismissedVersion, getSupportedVersion, markBannerDismissed, markSupported, markVersionPrompted, shouldAutoPrompt, shouldShowBanner } from '../utils/support'
+import { getBannerDismissedVersion, getSupportedVersion, markBannerDismissed, markSupported, shouldShowBanner } from '../utils/support'
 
 const billsIcon = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/></svg>'
 const ledgersIcon = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13h14M9 8h6"/></svg>'
@@ -134,10 +125,9 @@ const showSecurityModal = ref(false)
 const showSupportModal = ref(false)
 const appVersion = ref('')
 const supportedVersion = ref(getSupportedVersion())
-const donateSupported = computed(() => !!appVersion.value && supportedVersion.value === appVersion.value)
-// 永久标记只抑制自动弹窗；横幅仍按版本展示，已支持或关闭当前版本后隐藏。
+// 横幅按版本展示，已支持或关闭当前版本后隐藏；自动弹窗已取消，只保留首页横幅入口。
 const donateBannerDismissedVersion = ref(getBannerDismissedVersion())
-const showDonateBanner = computed(() => authStore.isAdmin && shouldShowBanner(appVersion.value, supportedVersion.value, donateBannerDismissedVersion.value))
+const showDonateBanner = computed(() => route.path === '/admin' && authStore.isAdmin && shouldShowBanner(appVersion.value, supportedVersion.value, donateBannerDismissedVersion.value))
 
 const openSupportModal = () => {
   dismissDonateBanner()
@@ -145,13 +135,11 @@ const openSupportModal = () => {
 }
 
 const dismissDonateBanner = () => {
-  markVersionPrompted(appVersion.value)
   markBannerDismissed(appVersion.value)
   donateBannerDismissedVersion.value = appVersion.value
 }
 
 const onSupportDismiss = () => {
-  markVersionPrompted(appVersion.value)
   showSupportModal.value = false
 }
 
@@ -161,19 +149,6 @@ const onSupportConfirmed = () => {
   markSupported(appVersion.value)
   supportedVersion.value = appVersion.value
   showSupportModal.value = false
-}
-
-// 从未处理过支持提示的用户，每个版本首次进入自动弹一次。
-// 自动弹只写版本标记；用户任何主动交互才写永久标记。
-const scheduleSupportModal = (attempt = 0) => {
-  if (!authStore.isAuthenticated || !authStore.isAdmin || !shouldAutoPrompt(appVersion.value)) return
-  // 已有其它弹窗（安全问题、记一笔、导入等）时不要叠上去，等用户关掉再弹。
-  if (showSecurityModal.value || document.querySelector('[role="dialog"]')) {
-    if (attempt < 20) setTimeout(() => scheduleSupportModal(attempt + 1), 1500)
-    return
-  }
-  markVersionPrompted(appVersion.value)
-  showSupportModal.value = true
 }
 
 const titleMap: Record<string, string> = { '/admin': '总览', '/admin/personal': '我的账单', '/admin/personal/ledgers': '我的账本', '/admin/personal/accounts': '账户管理', '/admin/personal/settings': '分类与标签', '/admin/shared': '共享账本', '/admin/analysis': '统计分析', '/admin/profile': '个人资料', '/admin/settings': '偏好设置', '/admin/users': '用户管理', '/admin/configs': '系统配置', '/admin/audit': '操作日志' }
@@ -198,7 +173,6 @@ onMounted(async () => {
       appVersion.value = data.version || ''
     }
   } catch {}
-  if (appVersion.value) setTimeout(() => scheduleSupportModal(), 2500)
 })
 onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 </script>
@@ -207,10 +181,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 .nav-link { @apply flex min-h-9 items-center gap-2.5 rounded-xl px-2.5 text-[13px] font-bold transition-all duration-200; }
 .app-sidebar { background-color: rgb(var(--color-sidebar)); border-color: rgb(var(--color-sidebar-border)); color: rgb(var(--color-sidebar-foreground)); }
 .sidebar-muted { color: rgb(var(--color-sidebar-muted)); }
-.sidebar-panel, .sidebar-profile { border-color: rgb(var(--color-sidebar-border)); background-color: rgb(var(--color-sidebar-panel) / .68); }
+.sidebar-panel { border-color: rgb(var(--color-sidebar-border)); background-color: rgb(var(--color-sidebar-panel) / .68); }
 .sidebar-track { background-color: rgb(var(--color-sidebar-muted) / .2); }
-.sidebar-logout { color: rgb(var(--color-sidebar-muted)); }
-.sidebar-logout:hover { background-color: rgb(var(--color-sidebar-foreground) / .08); color: rgb(var(--color-sidebar-foreground)); }
 .sidebar-version { border-color: rgb(var(--color-sidebar-border)); color: rgb(var(--color-sidebar-muted) / .72); }
 .nav-link-active { @apply bg-accent text-brand-900 shadow-soft; }
 .nav-link-idle { color: rgb(var(--color-sidebar-muted)); }

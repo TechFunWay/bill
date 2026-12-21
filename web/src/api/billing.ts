@@ -126,13 +126,13 @@ export interface PersonalTag {
   transaction_count?: number
 }
 
-export type PersonalImportSource = 'alipay' | 'wechat'
-export type PersonalImportRowStatus = 'import' | 'duplicate' | 'skipped'
+export type PersonalImportSource = 'alipay' | 'wechat' | 'personal'
+export type PersonalImportRowStatus = 'import' | 'update' | 'duplicate' | 'skipped'
 
 export interface PersonalImportRow {
   line: number
   occurred_at: string
-  kind: BillKind
+  kind: PersonalKind
   amount_cents: number
   category: string
   category_matched: boolean
@@ -140,6 +140,16 @@ export interface PersonalImportRow {
   external_id: string
   status: PersonalImportRowStatus
   skip_reason: string
+  /** 软件导出回导的原账单编号；有值且仍在时更新原账单，不新增重复记录。 */
+  transaction_id?: number
+  ledger_id?: number
+  account_id?: number
+  target_account_id?: number
+  ledger_matched?: boolean
+  account_matched?: boolean
+  target_account_matched?: boolean
+  /** CSV 中的原分类，未匹配到现有分类时用于提示。 */
+  category_source?: string
 }
 
 export interface PersonalImportParseResult {
@@ -150,7 +160,7 @@ export interface PersonalImportParseResult {
 
 export interface PersonalImportConfirmPayload {
   source: PersonalImportSource
-  rows: Array<Pick<PersonalImportRow, 'occurred_at' | 'kind' | 'amount_cents' | 'category' | 'note' | 'external_id'> & { ledger_id: number; account_id: number }>
+  rows: Array<Pick<PersonalImportRow, 'occurred_at' | 'kind' | 'amount_cents' | 'category' | 'note' | 'external_id' | 'transaction_id'> & { ledger_id: number; account_id: number; target_account_id: number }>
 }
 
 export interface StatsSummary {

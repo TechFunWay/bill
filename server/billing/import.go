@@ -25,18 +25,23 @@ import (
 const (
 	importSourceAlipay = "alipay"
 	importSourceWechat = "wechat"
+	// importSourcePersonal is a CSV exported by this app (个人账单导出) and
+	// imported back after editing in spreadsheet software.
+	importSourcePersonal = "personal"
 
 	importMaxFileSize = 5 << 20 // 5 MiB
 	importMaxRows     = 5000
 
 	importRowStatusImport    = "import"
 	importRowStatusDuplicate = "duplicate"
+	importRowStatusUpdate    = "update"
 	importRowStatusSkipped   = "skipped"
 )
 
 var importSourceLabels = map[string]string{
-	importSourceAlipay: "支付宝",
-	importSourceWechat: "微信",
+	importSourceAlipay:   "支付宝",
+	importSourceWechat:   "微信",
+	importSourcePersonal: "账单导出",
 }
 
 type importRow struct {
@@ -50,6 +55,18 @@ type importRow struct {
 	ExternalID      string `json:"external_id"`
 	Status          string `json:"status"`
 	SkipReason      string `json:"skip_reason"`
+	// TransactionID links an app-export row back to its original record so a
+	// spreadsheet round-trip updates in place instead of creating duplicates.
+	TransactionID   uint `json:"transaction_id,omitempty"`
+	LedgerID        uint `json:"ledger_id,omitempty"`
+	AccountID       uint `json:"account_id,omitempty"`
+	TargetAccountID uint `json:"target_account_id,omitempty"`
+	LedgerMatched   bool `json:"ledger_matched"`
+	AccountMatched  bool `json:"account_matched"`
+	TargetMatched   bool `json:"target_account_matched"`
+	// CategorySource preserves the category text from the CSV when it does not
+	// match one of the user's current categories, so the preview can explain it.
+	CategorySource string `json:"category_source,omitempty"`
 	// refund marks rows generated from an Alipay refund record (不计收支 +
 	// 退款成功). It stays unexported so it never leaks into the JSON payload;
 	// it only feeds pairImportRefunds.
@@ -57,14 +74,16 @@ type importRow struct {
 }
 
 type importConfirmRow struct {
-	LedgerID    uint   `json:"ledger_id"`
-	AccountID   uint   `json:"account_id"`
-	OccurredAt  string `json:"occurred_at"`
-	Kind        string `json:"kind"`
-	AmountCents int64  `json:"amount_cents"`
-	Category    string `json:"category"`
-	Note        string `json:"note"`
-	ExternalID  string `json:"external_id"`
+	TransactionID   uint   `json:"transaction_id"`
+	LedgerID        uint   `json:"ledger_id"`
+	AccountID       uint   `json:"account_id"`
+	TargetAccountID uint   `json:"target_account_id"`
+	OccurredAt      string `json:"occurred_at"`
+	Kind            string `json:"kind"`
+	AmountCents     int64  `json:"amount_cents"`
+	Category        string `json:"category"`
+	Note            string `json:"note"`
+	ExternalID      string `json:"external_id"`
 }
 
 type importConfirmRequest struct {
@@ -139,14 +158,18 @@ func detectImportSource(records [][]string) (string, map[string]int, int, error)
 		for j, cell := range record {
 			cells[j] = cleanImportCell(cell)
 		}
-		if len(cells) == 0 || cells[0] != "交易时间" {
-			continue
-		}
 		columns := make(map[string]int, len(cells))
 		for j, cell := range cells {
 			if cell != "" {
 				columns[cell] = j
 			}
+		}
+		// 本软件导出的个人账单 CSV：用列名识别，办公软件调整列顺序后仍可回导。
+		if hasImportColumns(columns, "日期", "账本", "收支账户", "类型", "分类", "金额") {
+			return importSourcePersonal, columns, i, nil
+		}
+		if len(cells) == 0 || cells[0] != "交易时间" {
+			continue
 		}
 		if _, ok := columns["交易单号"]; ok {
 			if _, okAmount := importColumnIndex(columns, "金额"); okAmount {
@@ -165,7 +188,16 @@ func detectImportSource(records [][]string) (string, map[string]int, int, error)
 			return "", nil, 0, errors.New("支付宝账单格式不完整，请从支付宝 App 重新导出后再试")
 		}
 	}
-	return "", nil, 0, errors.New("无法识别的账单文件，请上传支付宝或微信 App 导出的 CSV 文件")
+	return "", nil, 0, errors.New("无法识别的账单文件，请上传支付宝、微信 App 或账单导出文件")
+}
+
+func hasImportColumns(columns map[string]int, names ...string) bool {
+	for _, name := range names {
+		if _, ok := columns[name]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func parseImportAmount(raw string) (int64, error) {
@@ -193,11 +225,46 @@ func importStatusPending(status string) bool {
 // local zone keeps the displayed time matching the bill on a UTC+8 server.
 const excelTimeEpochLayout = "1899-12-30"
 
+// importDateTimePattern accepts the date/time spellings Excel and WPS write
+// when a CSV is opened, edited and saved again: unpadded month/day/hour and
+// either '-' or '/' separators. Chinese 年月日 dates are normalized first.
+var importDateTimePattern = regexp.MustCompile(`^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.\d+)?)?$`)
+
 func parseImportBillTime(raw string) (time.Time, bool) {
-	trimmed := strings.TrimSpace(raw)
+	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "'"))
+	if trimmed == "" {
+		return time.Time{}, false
+	}
 	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04", "2006/01/02 15:04", "2006/01/02 15:04:05"} {
 		if t, err := time.ParseInLocation(layout, trimmed, time.Local); err == nil {
 			return t, true
+		}
+	}
+	if t, err := time.Parse(time.RFC3339, trimmed); err == nil {
+		return t, true
+	}
+	normalized := strings.NewReplacer("年", "-", "月", "-", "日", " ", "：", ":", "　", " ").Replace(trimmed)
+	normalized = strings.Join(strings.Fields(normalized), " ")
+	if match := importDateTimePattern.FindStringSubmatch(normalized); match != nil {
+		parts := make([]int, 6)
+		parsed := true
+		for i := 0; i < 6; i++ {
+			if match[i+1] == "" {
+				parts[i] = 0
+				continue
+			}
+			value, err := strconv.Atoi(match[i+1])
+			if err != nil {
+				parsed = false
+				break
+			}
+			parts[i] = value
+		}
+		if parsed {
+			t := time.Date(parts[0], time.Month(parts[1]), parts[2], parts[3], parts[4], parts[5], 0, time.Local)
+			if t.Year() == parts[0] && int(t.Month()) == parts[1] && t.Day() == parts[2] && t.Hour() == parts[3] && t.Minute() == parts[4] && t.Second() == parts[5] {
+				return t, true
+			}
 		}
 	}
 	// WeChat xlsx exports the trade time as an Excel serial number
@@ -241,7 +308,7 @@ var importAlipayCategoryAliases = map[string]string{
 	"日用百货": "购物",
 	"美妆个护": "购物",
 	"住房物业": "居住",
-	"水电煤":   "居住",
+	"水电煤":  "居住",
 	"充值缴费": "居住",
 	"文化休闲": "娱乐",
 	"娱乐消费": "娱乐",
@@ -341,7 +408,7 @@ func parseImportRow(matcher *importCategoryMatcher, source string, columns map[s
 	occurredRaw := cellAt("交易时间")
 	occurredAt, ok := parseImportBillTime(occurredRaw)
 	if !ok {
-		return &importRow{Line: line, OccurredAt: occurredRaw, Status: importRowStatusSkipped, SkipReason: "时间无法解析"}
+		return &importRow{Line: line, OccurredAt: occurredRaw, Status: importRowStatusSkipped, SkipReason: "时间无法解析：" + importValueHint(occurredRaw)}
 	}
 	amountRaw := ""
 	if index, ok := importColumnIndex(columns, "金额"); ok && index < len(cells) {
@@ -439,6 +506,220 @@ func parseImportRow(matcher *importCategoryMatcher, source string, columns map[s
 		ExternalID:      externalID,
 		Status:          importRowStatusImport,
 		refund:          isRefund,
+	}
+}
+
+// importPersonalLookup resolves the names in an app-exported CSV to the
+// user's active ledgers/accounts and current categories.
+type importPersonalLookup struct {
+	ledgerIDs  map[string]uint
+	accountIDs map[string]uint
+	matcher    *importCategoryMatcher
+}
+
+func loadImportPersonalLookup(db *gorm.DB, userID uint) (*importPersonalLookup, error) {
+	lookup := &importPersonalLookup{ledgerIDs: map[string]uint{}, accountIDs: map[string]uint{}}
+	var ledgers []PersonalLedger
+	if err := db.Select("id, name").Where("user_id = ? AND archived = ?", userID, false).Find(&ledgers).Error; err != nil {
+		return nil, err
+	}
+	for _, ledger := range ledgers {
+		lookup.ledgerIDs[ledger.Name] = ledger.ID
+	}
+	var accounts []PersonalAccount
+	if err := db.Select("id, name").Where("user_id = ? AND archived = ?", userID, false).Find(&accounts).Error; err != nil {
+		return nil, err
+	}
+	for _, account := range accounts {
+		lookup.accountIDs[account.Name] = account.ID
+	}
+	matcher, err := loadImportCategoryMatcher(db, userID)
+	if err != nil {
+		return nil, err
+	}
+	lookup.matcher = matcher
+	return lookup, nil
+}
+
+func importValueHint(raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "（空）"
+	}
+	runes := []rune(value)
+	if len(runes) > 32 {
+		return string(runes[:32]) + "…"
+	}
+	return value
+}
+
+// personalBillReference stores a spreadsheet-safe reference to the original
+// record. A plain number can be turned into scientific notation by Excel.
+func personalBillReference(id uint) string {
+	return "B-" + strconv.FormatUint(uint64(id), 10)
+}
+
+func parsePersonalBillReference(raw string) (uint, bool) {
+	cleaned := strings.ToUpper(strings.TrimSpace(raw))
+	if cleaned == "" {
+		return 0, true
+	}
+	for _, prefix := range []string{"BILL-", "B-", "#"} {
+		if strings.HasPrefix(cleaned, prefix) {
+			cleaned = strings.TrimSpace(strings.TrimPrefix(cleaned, prefix))
+			break
+		}
+	}
+	value, err := strconv.ParseUint(cleaned, 10, 32)
+	if err != nil || value == 0 {
+		return 0, false
+	}
+	return uint(value), true
+}
+
+func splitImportTransferAccounts(raw string) (string, string) {
+	for _, separator := range []string{" → ", "→", " -> ", "->"} {
+		if index := strings.Index(raw, separator); index >= 0 {
+			return strings.TrimSpace(raw[:index]), strings.TrimSpace(raw[index+len(separator):])
+		}
+	}
+	return strings.TrimSpace(raw), ""
+}
+
+// parseImportPersonalRow parses one row of the app's own personal-bill export.
+// It is intentionally separate from the Alipay/WeChat parser: the exported
+// file has our own column names and already contains app category names.
+func parseImportPersonalRow(lookup *importPersonalLookup, columns map[string]int, record []string, line int) *importRow {
+	cells := make([]string, len(record))
+	blank := true
+	for j, cell := range record {
+		cells[j] = cleanImportCell(cell)
+		if cells[j] != "" {
+			blank = false
+		}
+	}
+	if blank {
+		return nil
+	}
+	cellAt := func(name string) string {
+		index, ok := columns[name]
+		if !ok || index >= len(cells) {
+			return ""
+		}
+		return cells[index]
+	}
+	occurredRaw := cellAt("日期")
+	occurredAt, ok := parseImportBillTime(occurredRaw)
+	if !ok {
+		return &importRow{Line: line, OccurredAt: occurredRaw, Status: importRowStatusSkipped, SkipReason: "时间无法解析：" + importValueHint(occurredRaw)}
+	}
+	amountCents, err := parseImportAmount(cellAt("金额"))
+	if err != nil {
+		return &importRow{Line: line, OccurredAt: occurredAt.Format("2006-01-02 15:04:05"), Status: importRowStatusSkipped, SkipReason: "金额无法解析"}
+	}
+	if amountCents <= 0 {
+		return &importRow{Line: line, OccurredAt: occurredAt.Format("2006-01-02 15:04:05"), AmountCents: amountCents, Status: importRowStatusSkipped, SkipReason: "零金额账单"}
+	}
+	kindText := cellAt("类型")
+	kind := ""
+	switch kindText {
+	case "支出":
+		kind = KindExpense
+	case "收入":
+		kind = KindIncome
+	case "转账":
+		kind = KindTransfer
+	default:
+		return &importRow{Line: line, OccurredAt: occurredAt.Format("2006-01-02 15:04:05"), AmountCents: amountCents, Status: importRowStatusSkipped, SkipReason: "类型无法解析：" + importValueHint(kindText)}
+	}
+	transactionID, refOK := parsePersonalBillReference(cellAt("账单编号"))
+	if !refOK {
+		return &importRow{Line: line, OccurredAt: occurredAt.Format("2006-01-02 15:04:05"), Kind: kind, AmountCents: amountCents, Status: importRowStatusSkipped, SkipReason: "账单编号无法识别"}
+	}
+
+	ledgerName := cellAt("账本")
+	ledgerID, ledgerMatched := lookup.ledgerIDs[ledgerName]
+	accountName := cellAt("收支账户")
+	targetName := ""
+	if kind == KindTransfer {
+		accountName, targetName = splitImportTransferAccounts(accountName)
+	}
+	accountID, accountMatched := lookup.accountIDs[accountName]
+	targetAccountID, targetMatched := uint(0), false
+	if kind == KindTransfer && targetName != "" {
+		targetAccountID, targetMatched = lookup.accountIDs[targetName]
+	}
+
+	category := ""
+	categoryMatched := false
+	categorySource := cellAt("分类")
+	if kind != KindTransfer && lookup.matcher.has(kind, categorySource) {
+		category = categorySource
+		categoryMatched = true
+	}
+
+	return &importRow{
+		Line:            line,
+		OccurredAt:      occurredAt.Format("2006-01-02 15:04:05"),
+		Kind:            kind,
+		AmountCents:     amountCents,
+		Category:        category,
+		CategoryMatched: categoryMatched,
+		CategorySource:  categorySource,
+		Note:            cellAt("备注"),
+		Status:          importRowStatusImport,
+		TransactionID:   transactionID,
+		LedgerID:        ledgerID,
+		AccountID:       accountID,
+		TargetAccountID: targetAccountID,
+		LedgerMatched:   ledgerMatched,
+		AccountMatched:  accountMatched,
+		TargetMatched:   targetMatched,
+	}
+}
+
+// markImportPersonalTargets validates the original record references from an
+// app export. Rows with a valid reference become in-place updates; missing
+// records are skipped rather than silently inserted as new transactions.
+func markImportPersonalTargets(db *gorm.DB, userID uint, rows []importRow) {
+	ids := make([]uint, 0, len(rows))
+	for i := range rows {
+		if rows[i].Status == importRowStatusImport && rows[i].TransactionID > 0 {
+			ids = append(ids, rows[i].TransactionID)
+		}
+	}
+	found := map[uint]bool{}
+	for start := 0; start < len(ids); start += 500 {
+		end := start + 500
+		if end > len(ids) {
+			end = len(ids)
+		}
+		var existing []PersonalTransaction
+		if err := db.Select("id").Where("user_id = ? AND id IN ?", userID, ids[start:end]).Find(&existing).Error; err != nil {
+			return
+		}
+		for _, item := range existing {
+			found[item.ID] = true
+		}
+	}
+	seen := map[uint]bool{}
+	for i := range rows {
+		row := &rows[i]
+		if row.Status != importRowStatusImport || row.TransactionID == 0 {
+			continue
+		}
+		if !found[row.TransactionID] {
+			row.Status = importRowStatusSkipped
+			row.SkipReason = "未找到对应的原账单，可能已删除"
+			continue
+		}
+		if seen[row.TransactionID] {
+			row.Status = importRowStatusSkipped
+			row.SkipReason = "账单编号重复"
+			continue
+		}
+		seen[row.TransactionID] = true
+		row.Status = importRowStatusUpdate
 	}
 }
 
@@ -617,29 +898,53 @@ func handleParsePersonalImport(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, err.Error())
 			return
 		}
-		matcher, err := loadImportCategoryMatcher(db, userID)
-		if err != nil {
-			response.ErrorInternal(c, "解析账单失败")
-			return
-		}
 		rows := make([]importRow, 0, len(records))
-		for i := headerIndex + 1; i < len(records); i++ {
-			row := parseImportRow(matcher, source, columns, records[i], i+1)
-			if row == nil {
-				continue
-			}
-			rows = append(rows, *row)
-			if len(rows) > importMaxRows {
-				response.ErrorBadRequest(c, fmt.Sprintf("账单笔数超过上限 %d 笔，请分时间段分批导出", importMaxRows))
+		if source == importSourcePersonal {
+			lookup, err := loadImportPersonalLookup(db, userID)
+			if err != nil {
+				response.ErrorInternal(c, "解析账单失败")
 				return
 			}
+			for i := headerIndex + 1; i < len(records); i++ {
+				row := parseImportPersonalRow(lookup, columns, records[i], i+1)
+				if row == nil {
+					continue
+				}
+				rows = append(rows, *row)
+				if len(rows) > importMaxRows {
+					response.ErrorBadRequest(c, fmt.Sprintf("账单笔数超过上限 %d 笔，请分时间段分批导出", importMaxRows))
+					return
+				}
+			}
+			if len(rows) == 0 {
+				response.ErrorBadRequest(c, "账单文件中没有解析到交易记录")
+				return
+			}
+			markImportPersonalTargets(db, userID, rows)
+		} else {
+			matcher, err := loadImportCategoryMatcher(db, userID)
+			if err != nil {
+				response.ErrorInternal(c, "解析账单失败")
+				return
+			}
+			for i := headerIndex + 1; i < len(records); i++ {
+				row := parseImportRow(matcher, source, columns, records[i], i+1)
+				if row == nil {
+					continue
+				}
+				rows = append(rows, *row)
+				if len(rows) > importMaxRows {
+					response.ErrorBadRequest(c, fmt.Sprintf("账单笔数超过上限 %d 笔，请分时间段分批导出", importMaxRows))
+					return
+				}
+			}
+			if len(rows) == 0 {
+				response.ErrorBadRequest(c, "账单文件中没有解析到交易记录")
+				return
+			}
+			pairImportRefunds(rows)
+			markImportDuplicates(db, userID, source, rows)
 		}
-		if len(rows) == 0 {
-			response.ErrorBadRequest(c, "账单文件中没有解析到交易记录")
-			return
-		}
-		pairImportRefunds(rows)
-		markImportDuplicates(db, userID, source, rows)
 		response.Success(c, gin.H{"source": source, "total": len(rows), "rows": rows})
 	}
 }
@@ -656,7 +961,7 @@ func handleConfirmPersonalImport(db *gorm.DB) gin.HandlerFunc {
 			response.ErrorBadRequest(c, "请提供完整的导入信息")
 			return
 		}
-		if req.Source != importSourceAlipay && req.Source != importSourceWechat {
+		if req.Source != importSourceAlipay && req.Source != importSourceWechat && req.Source != importSourcePersonal {
 			response.ErrorBadRequest(c, "导入来源无效")
 			return
 		}
@@ -698,52 +1003,134 @@ func handleConfirmPersonalImport(db *gorm.DB) gin.HandlerFunc {
 		for _, category := range categories {
 			validCategories[category.Kind+"/"+category.Name] = true
 		}
+
+		// App-export round trips update the original records in place. Load the
+		// referenced rows once so every id is checked against this user.
+		existingByID := map[uint]PersonalTransaction{}
+		if req.Source == importSourcePersonal {
+			ids := make([]uint, 0, len(req.Rows))
+			for _, row := range req.Rows {
+				if row.TransactionID > 0 {
+					ids = append(ids, row.TransactionID)
+				}
+			}
+			for start := 0; start < len(ids); start += 500 {
+				end := start + 500
+				if end > len(ids) {
+					end = len(ids)
+				}
+				var existing []PersonalTransaction
+				if err := db.Where("user_id = ? AND id IN ?", userID, ids[start:end]).Find(&existing).Error; err != nil {
+					response.ErrorInternal(c, "导入账单失败")
+					return
+				}
+				for _, item := range existing {
+					existingByID[item.ID] = item
+				}
+			}
+		}
+
+		type importUpdate struct {
+			id     uint
+			fields map[string]interface{}
+		}
+		updates := make([]importUpdate, 0, len(req.Rows))
 		items := make([]PersonalTransaction, 0, len(req.Rows))
 		for index, row := range req.Rows {
+			line := index + 1
+			if row.TransactionID > 0 && req.Source != importSourcePersonal {
+				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行来源不支持更新已有账单", line))
+				return
+			}
 			if !validLedgers[row.LedgerID] {
-				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行未选择有效账本", index+1))
+				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行未选择有效账本", line))
 				return
 			}
 			if !validAccounts[row.AccountID] {
-				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行未选择有效收支账户", index+1))
+				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行未选择有效收支账户", line))
 				return
 			}
-			// 导入只接受收入与支出；转账是账户之间的内部动作，不能由账单文件凭空生成。
-			if !validFlowKind(row.Kind) || row.AmountCents <= 0 || row.AmountCents > 999999999999 {
-				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行金额或类型无效", index+1))
+			// Platform imports only allow income/expense. A round trip of the app's
+			// own export may also restore transfer rows with both accounts.
+			validKind := validFlowKind(row.Kind) || (req.Source == importSourcePersonal && row.Kind == KindTransfer)
+			if !validKind || row.AmountCents <= 0 || row.AmountCents > 999999999999 {
+				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行金额或类型无效", line))
 				return
 			}
 			category := cleanText(row.Category, 64)
-			if !validCategories[row.Kind+"/"+category] {
-				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行分类无效，请重新选择分类", index+1))
-				return
+			targetAccountID := uint(0)
+			if row.Kind == KindTransfer {
+				if !validAccounts[row.TargetAccountID] || row.TargetAccountID == row.AccountID {
+					response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行请选择有效的转入账户", line))
+					return
+				}
+				targetAccountID = row.TargetAccountID
+				category = TransferCategory
+			} else {
+				if row.TargetAccountID != 0 {
+					response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行收支类型不能选择转入账户", line))
+					return
+				}
+				if !validCategories[row.Kind+"/"+category] {
+					response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行分类无效，请重新选择分类", line))
+					return
+				}
 			}
 			occurredAt, err := parseOccurredAt(row.OccurredAt)
 			if err != nil {
-				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行时间格式不正确", index+1))
+				response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行时间格式不正确", line))
 				return
 			}
+			if row.TransactionID > 0 {
+				if _, ok := existingByID[row.TransactionID]; !ok {
+					response.ErrorBadRequest(c, fmt.Sprintf("第 %d 行原账单不存在或已删除", line))
+					return
+				}
+				updates = append(updates, importUpdate{id: row.TransactionID, fields: map[string]interface{}{
+					"ledger_id":         row.LedgerID,
+					"account_id":        row.AccountID,
+					"target_account_id": targetAccountID,
+					"kind":              row.Kind,
+					"amount_cents":      row.AmountCents,
+					"category":          category,
+					"note":              cleanText(row.Note, 500),
+					"occurred_at":       occurredAt,
+				}})
+				continue
+			}
 			items = append(items, PersonalTransaction{
-				UserID:      userID,
-				LedgerID:    row.LedgerID,
-				AccountID:   row.AccountID,
-				Kind:        row.Kind,
-				AmountCents: row.AmountCents,
-				Category:    category,
-				Note:        cleanText(row.Note, 500),
-				OccurredAt:  occurredAt,
-				Source:      req.Source,
-				ExternalID:  cleanText(row.ExternalID, 64),
+				UserID:          userID,
+				LedgerID:        row.LedgerID,
+				AccountID:       row.AccountID,
+				TargetAccountID: targetAccountID,
+				Kind:            row.Kind,
+				AmountCents:     row.AmountCents,
+				Category:        category,
+				Note:            cleanText(row.Note, 500),
+				OccurredAt:      occurredAt,
+				Source:          req.Source,
+				ExternalID:      cleanText(row.ExternalID, 64),
 			})
 		}
 		if err := db.Transaction(func(tx *gorm.DB) error {
-			return tx.CreateInBatches(&items, 500).Error
+			for _, update := range updates {
+				if err := tx.Model(&PersonalTransaction{}).Where("id = ? AND user_id = ?", update.id, userID).Updates(update.fields).Error; err != nil {
+					return err
+				}
+			}
+			if len(items) > 0 {
+				return tx.CreateInBatches(&items, 500).Error
+			}
+			return nil
 		}); err != nil {
 			response.ErrorInternal(c, "导入账单失败")
 			return
 		}
-		audit.Log(db, c, "personal_transaction_import", "personal_transaction", 0,
-			fmt.Sprintf("导入%s账单 %d 笔", importSourceLabels[req.Source], len(items)))
-		response.Success(c, gin.H{"imported": len(items)})
+		auditMessage := fmt.Sprintf("导入%s账单 %d 笔", importSourceLabels[req.Source], len(items))
+		if len(updates) > 0 {
+			auditMessage = fmt.Sprintf("导入%s账单 %d 笔（更新 %d 笔）", importSourceLabels[req.Source], len(items), len(updates))
+		}
+		audit.Log(db, c, "personal_transaction_import", "personal_transaction", 0, auditMessage)
+		response.Success(c, gin.H{"imported": len(items), "updated": len(updates), "total": len(items) + len(updates)})
 	}
 }

@@ -18,17 +18,17 @@ import (
 )
 
 type personalRequest struct {
-	LedgerID    uint                   `json:"ledger_id"`
-	AccountID   uint                   `json:"account_id"`
+	LedgerID  uint `json:"ledger_id"`
+	AccountID uint `json:"account_id"`
 	// TargetAccountID 只在转账时使用，表示资金转入的账户。
-	TargetAccountID uint               `json:"target_account_id"`
-	TagIDs      []uint                 `json:"tag_ids"`
-	Kind        string                 `json:"kind"`
-	AmountCents int64                  `json:"amount_cents"`
-	Category    string                 `json:"category"`
-	Note        string                 `json:"note"`
-	OccurredAt  string                 `json:"occurred_at"`
-	Attachments *[]billAttachmentInput `json:"attachments"`
+	TargetAccountID uint                   `json:"target_account_id"`
+	TagIDs          []uint                 `json:"tag_ids"`
+	Kind            string                 `json:"kind"`
+	AmountCents     int64                  `json:"amount_cents"`
+	Category        string                 `json:"category"`
+	Note            string                 `json:"note"`
+	OccurredAt      string                 `json:"occurred_at"`
+	Attachments     *[]billAttachmentInput `json:"attachments"`
 }
 
 type statsSummary struct {
@@ -715,27 +715,37 @@ func handleExportPersonal(db *gorm.DB) gin.HandlerFunc {
 		_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF})
 		writer := csv.NewWriter(c.Writer)
 		defer writer.Flush()
-		_ = writer.Write([]string{"日期", "账本", "收支账户", "类型", "分类", "标签", "金额", "备注"})
+		// 账单编号是回导时定位原账单的稳定引用；用 B- 前缀避免办公软件把数字改成科学计数法。
+		_ = writer.Write([]string{"日期", "账本", "收支账户", "类型", "分类", "标签", "金额", "备注", "账单编号"})
 		for _, item := range items {
-			kind := kindLabel(item.Kind)
-			tagNames := make([]string, 0, len(item.Tags))
-			for _, tag := range item.Tags {
-				tagNames = append(tagNames, tag.Name)
-			}
-			accountName := item.AccountName
-			if item.Kind == KindTransfer && item.TargetAccountName != "" {
-				accountName = item.AccountName + " → " + item.TargetAccountName
-			}
-			_ = writer.Write([]string{
-				item.OccurredAt.Format("2006-01-02 15:04"),
-				item.LedgerName,
-				accountName,
-				kind,
-				item.Category,
-				strings.Join(tagNames, "、"),
-				fmt.Sprintf("%.2f", float64(item.AmountCents)/100),
-				item.Note,
-			})
+			_ = writer.Write(personalExportRecord(item))
 		}
+	}
+}
+
+// personalExportRecord builds one exported CSV record. The database can hold
+// UTC instants (the browser sends toISOString values), so convert to the
+// server's local timezone before writing: users compare this text directly
+// with what the app shows on screen.
+func personalExportRecord(item PersonalTransaction) []string {
+	kind := kindLabel(item.Kind)
+	tagNames := make([]string, 0, len(item.Tags))
+	for _, tag := range item.Tags {
+		tagNames = append(tagNames, tag.Name)
+	}
+	accountName := item.AccountName
+	if item.Kind == KindTransfer && item.TargetAccountName != "" {
+		accountName = item.AccountName + " → " + item.TargetAccountName
+	}
+	return []string{
+		item.OccurredAt.In(time.Local).Format("2006-01-02 15:04:05"),
+		item.LedgerName,
+		accountName,
+		kind,
+		item.Category,
+		strings.Join(tagNames, "、"),
+		fmt.Sprintf("%.2f", float64(item.AmountCents)/100),
+		item.Note,
+		personalBillReference(item.ID),
 	}
 }

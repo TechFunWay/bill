@@ -1,56 +1,70 @@
-# 部署文件（latest 自动更新，随发行产物分发）
-# 使用 latest 标签镜像，配合 Watchtower 自动拉取新版本并重启容器，保持始终最新。
+# ============================================================
+# 账单（bill）Docker 部署文件 · 自动跟进最新版（latest + Watchtower）
+# ============================================================
+# 零基础照着做：
+#   1. 先安装 Docker Desktop（Windows / macOS）或 Docker Engine + Compose 插件（Linux）。
+#   2. 打开终端进入本文件所在目录，执行：
+#        docker compose -f docker-compose.latest.yml up -d
+#      它会启动账单容器，并启动 Watchtower 定时检查 Docker Hub 上的 latest 镜像。
+#   3. 浏览器打开 http://本机IP:8907 ；首次使用按页面提示创建超级管理员。
+#   4. 看状态：docker compose -f docker-compose.latest.yml ps；看账单日志：
+#      docker compose -f docker-compose.latest.yml logs -f bill；停止：
+#      docker compose -f docker-compose.latest.yml down（同级 ./data 不会被删除）。
+#   5. 想稳定锁版本、不自动升级时，请改用 docker-compose.v0.6.0.yml（固定版本部署文件）。
 #
-# 用法：
-#   cd release/<VERSION>
-#   docker compose -f docker-compose.latest.yml up -d
-#
-# 镜像说明：
-#   - latest 模式需要镜像可从仓库拉取；本地构建的 latest 镜像不会自动更新，
-#     需先将 techfunways/bill:latest 推送到镜像仓库
-#
-# Watchtower 默认每 24 小时（86400 秒）检查一次更新，仅监控 techfunway-bill 容器，
-# 更新后自动清理旧镜像。调整检查频率请修改 watchtower 的 --interval 参数（单位：秒）。
+# 常见问题：
+#   - 端口被占用：把下方 bill 的 ports 左侧 8907 改成空闲端口，例如 "18907:8907"。
+#   - 拉镜像失败：确认能访问 Docker Hub 并已 docker login；代理环境给 Docker 配置代理后重启 Docker。
+#   - 自动升级没生效：Watchtower 默认每 24 小时检查一次，刚推送不会马上拉；可看 watchtower 日志。
+#   - 数据位置：本文件同级 ./data 文件夹，首次 up 自动创建，保存数据库、上传附件和日志。
+#     升级别删；彻底重装先 down 再手动删除 ./data（down -v 不会删这个绑定目录）。
+#   - 旧版命名卷 techfunway-bill-data：本版不自动读取，旧卷仍保留；需要旧数据请先按 README 迁移到 ./data。
+# ============================================================
 services:
   bill:
-    image: techfunways/bill:latest
+    # 服务名，仅在本 Compose 项目内部使用；改成别的名称时日志/重启命令也要同步改。
+    # 这里固定叫 bill，方便下面 Watchtower 的监控参数对应。
+    image: techfunways/bill:latest # 账单最新正式镜像；Watchtower 会自动拉取这个标签的新版本并重启本容器。
+    # 容器名，供 docker logs 与 Watchtower 识别；同一台机器不要重复创建同名容器。
     container_name: techfunway-bill
+    # 端口映射：左侧宿主机端口，右侧容器内端口；默认对外提供 8907。
     ports:
-      - "8907:8907"
+      - "8907:8907" # 左侧 8907 被占用时改成其他空闲端口，右侧保持 8907 不变。
+    # 数据目录：默认同级相对绑定 ./data，首次 up 自动创建，用户可以直接看到和备份。
     volumes:
-      # 运行时数据/配置目录：数据库、上传文件、日志均存放于此。
-      # 持久化该目录即可在重建/升级后保留全部账号、配置与数据。
-      - techfunway-bill-data:/app/data
+      # ./data 保存数据库、上传附件与日志；升级别删，彻底清空重装先 down 再手动删除 ./data。
+      # down -v 不会删除绑定目录；不要改回命名卷，否则旧命名卷数据不会自动出现，也看不到数据文件。
+      - ./data:/app/data # 宿主机当前目录下的 data 文件夹 对应 容器内 /app/data。
     environment:
-      # 日志模式：release 或 debug
+      # 日志模式：release 为正常正式运行；debug 为排错时输出更多日志。默认 release，平时不改。
       - ENV=release
-      # 数据目录（容器内路径，需与上方 volume 挂载点一致）
+      # 容器内数据目录，必须与上面 volumes 右侧 /app/data 保持一致，改错会找不到数据库。
       - DATA_DIR=/app/data
-      # 服务端口（修改时需同步调整上方 ports 映射）
+      # 可选：容器内端口，默认 8907；改动时同步改 ports 两侧映射。
       # - PORT=8907
-      # 公开接口每分钟限流，0 表示不限
+      # 可选：公开接口每分钟限流次数，默认 20；0 不限流，公网部署不建议设 0。
       # - RATE_LIMIT=20
-      # 允许的 CORS 来源，* 表示全部
+      # 可选：跨域白名单，默认 * 全部允许；只给指定网站调用时可改成 https://你的域名。
       # - CORS_ORIGIN=*
-      # 日志保留天数，0 表示永久保留
+      # 可选：日志保留天数，默认 30；0 为永久保留，会增加磁盘占用。
       # - LOG_RETENTION_DAYS=30
+    # 重启策略：unless-stopped 表示除非手动停止，否则异常或重启机器后自动拉起；no 为不自动重启。
     restart: unless-stopped
 
-  # Watchtower：监控 bill 容器，发现新镜像自动拉取并滚动重启。
+  # Watchtower 服务：定时检查并更新下面的账单容器，不需要它时整段删除或加 --scale watchtower=0。
+  # 注意：Watchtower 会访问 /var/run/docker.sock（Docker 的控制通道），请只在信任的本机使用。
   watchtower:
-    # 镜像用 nickfedor/watchtower 而不是 containrrr/watchtower：后者已停止维护，
-    # 最后的镜像停在 2023-11（Docker API 1.25），在 Docker 24+ 上会一直报
-    # 「client version 1.25 is too old. Minimum supported API version is 1.40」
-    # 并无限重启（2026-12-02 实测）。nickfedor 是原项目的活跃分支，已适配新 API。
+    # 使用社区仍在维护的 nickfedor/watchtower 分支；旧 containrrr/watchtower 在 Docker 24+ 可能报 API 版本过旧。
+    # 改成固定版本号可避免 Watchtower 自身意外升级；默认 latest 会随作者更新。
     image: nickfedor/watchtower:latest
+    # Watchtower 的容器名；一台机器可只保留一个负责账单的 Watchtower。
     container_name: techfunway-bill-watchtower
+    # 挂载 Docker 守护进程套接字，让 Watchtower 能拉镜像并重启账单容器。
+    # 左侧 /var/run/docker.sock 是宿主机路径，一般不改；Windows/macOS 的 Docker Desktop 已自动映射。
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    # --cleanup：更新后删除旧镜像
-    # --interval 86400：检查间隔（秒），86400 = 24 小时
-    # techfunway-bill：仅监控该容器，不影响宿主机上其他容器
+      - /var/run/docker.sock:/var/run/docker.sock # 宿主机 Docker 控制套接字:容器内同名路径。
+    # 启动命令与参数：--cleanup 更新后删旧镜像；--interval 86400 每 86400 秒（24 小时）检查一次；
+    # techfunway-bill 是只监控名为 techfunway-bill 的容器，不影响其他容器。
     command: --cleanup --interval 86400 techfunway-bill
+    # Watchtower 自身的重启策略：unless-stopped 异常或重启后自动拉起；no 则需手动启动。
     restart: unless-stopped
-
-volumes:
-  techfunway-bill-data:

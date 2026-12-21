@@ -442,3 +442,110 @@ func TestParseImportZeroAmountRow(t *testing.T) {
 		t.Fatalf("zero amount row = %#v", row)
 	}
 }
+func TestParseImportBillTimeAcceptsSpreadsheetEditedValues(t *testing.T) {
+	cases := map[string]string{
+		"2024-03-20 08:53:26":       "2024-03-20 08:53:26",
+		"2024/3/20 8:53:26":         "2024-03-20 08:53:26",
+		"2024/3/5 8:5":              "2024-03-05 08:05:00",
+		"2024年3月20日 8:53":           "2024-03-20 08:53:00",
+		"2024-3-2":                  "2024-03-02 00:00:00",
+		"'2024/3/20 8:53":           "2024-03-20 08:53:00",
+		"2024-03-20T08:53:26+08:00": "2024-03-20 08:53:26",
+		"2024-03-20 08:53:26.000":   "2024-03-20 08:53:26",
+	}
+	for raw, want := range cases {
+		got, ok := parseImportBillTime(raw)
+		if !ok || got.Format("2006-01-02 15:04:05") != want {
+			t.Fatalf("parseImportBillTime(%q) = %v, %v; want %s", raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{"", "明天", "2024-02-30 08:00", "2024-13-01 08:00"} {
+		if _, ok := parseImportBillTime(raw); ok {
+			t.Fatalf("parseImportBillTime(%q) should fail", raw)
+		}
+	}
+}
+
+func TestParseImportPersonalExport(t *testing.T) {
+	db, userID := setupImportTestUser(t)
+	ledger, err := ensurePersonalSetup(db, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&PersonalCategory{UserID: userID, Kind: KindExpense, Name: "日用品"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	wallet := PersonalAccount{UserID: userID, Type: "wechat", Name: "微信零钱", Institution: "微信"}
+	savings := PersonalAccount{UserID: userID, Type: "bank_card", Name: "储蓄卡", Institution: "招商银行", CardKind: "debit"}
+	credit := PersonalAccount{UserID: userID, Type: "bank_card", Name: "信用卡", Institution: "招商银行", CardKind: "credit"}
+	for _, account := range []*PersonalAccount{&wallet, &savings, &credit} {
+		if err := db.Create(account).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	csvContent := "日期,账本,收支账户,类型,分类,标签,金额,备注,账单编号\n" +
+		"2024/3/20 8:40," + ledger.Name + ",微信零钱,支出,日用品,,25.50,早餐,B-42\n" +
+		"2024-03-21 10:10," + ledger.Name + ",储蓄卡 → 信用卡,转账,,,200.00,还信用卡,B-43\n" +
+		"2024-03-22 09:15," + ledger.Name + ",微信零钱,收入,未知分类,,8.88,退款,B-44\n" +
+		"2024-03-23 09:15," + ledger.Name + ",微信零钱,支出,餐饮,,12.00,旧导出无编号\n"
+	records := readImportTestRecords(t, []byte(csvContent))
+	source, columns, headerIndex, err := detectImportSource(records)
+	if err != nil || source != importSourcePersonal || headerIndex != 0 {
+		t.Fatalf("detect personal export = %q, %d, %v", source, headerIndex, err)
+	}
+	lookup, err := loadImportPersonalLookup(db, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := make([]importRow, 0, len(records)-1)
+	for i := headerIndex + 1; i < len(records); i++ {
+		if row := parseImportPersonalRow(lookup, columns, records[i], i+1); row != nil {
+			rows = append(rows, *row)
+		}
+	}
+	if len(rows) != 4 {
+		t.Fatalf("parsed %d rows, want 4: %#v", len(rows), rows)
+	}
+	if rows[0].Status != importRowStatusImport || rows[0].TransactionID != 42 || rows[0].LedgerID != ledger.ID || rows[0].AccountID != wallet.ID {
+		t.Fatalf("expense row not resolved: %#v", rows[0])
+	}
+	if rows[0].Category != "日用品" || !rows[0].CategoryMatched || rows[0].OccurredAt != "2024-03-20 08:40:00" {
+		t.Fatalf("expense category/time not resolved: %#v", rows[0])
+	}
+	if rows[1].Kind != KindTransfer || rows[1].AccountID != savings.ID || rows[1].TargetAccountID != credit.ID || !rows[1].TargetMatched {
+		t.Fatalf("transfer row not resolved: %#v", rows[1])
+	}
+	if rows[2].Category != "" || rows[2].CategoryMatched || rows[2].CategorySource != "未知分类" {
+		t.Fatalf("unknown category should need a reselect: %#v", rows[2])
+	}
+	if rows[3].TransactionID != 0 || rows[3].Status != importRowStatusImport {
+		t.Fatalf("old export without a bill reference should be a new import: %#v", rows[3])
+	}
+}
+
+func TestMarkImportPersonalTargets(t *testing.T) {
+	db, userID := setupImportTestUser(t)
+	item := PersonalTransaction{UserID: userID, Kind: KindExpense, AmountCents: 100, Category: "餐饮", OccurredAt: time.Now()}
+	if err := db.Create(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	rows := []importRow{
+		{Line: 2, Status: importRowStatusImport, TransactionID: item.ID},
+		{Line: 3, Status: importRowStatusImport, TransactionID: item.ID + 10000},
+		{Line: 4, Status: importRowStatusImport},
+		{Line: 5, Status: importRowStatusImport, TransactionID: item.ID},
+	}
+	markImportPersonalTargets(db, userID, rows)
+	if rows[0].Status != importRowStatusUpdate {
+		t.Fatalf("existing reference should become update: %#v", rows[0])
+	}
+	if rows[1].Status != importRowStatusSkipped || rows[1].SkipReason == "" {
+		t.Fatalf("missing reference should be skipped: %#v", rows[1])
+	}
+	if rows[2].Status != importRowStatusImport {
+		t.Fatalf("row without reference should stay import: %#v", rows[2])
+	}
+	if rows[3].Status != importRowStatusSkipped || rows[3].SkipReason != "账单编号重复" {
+		t.Fatalf("duplicate reference should be skipped: %#v", rows[3])
+	}
+}

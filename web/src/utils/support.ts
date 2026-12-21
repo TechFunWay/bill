@@ -1,5 +1,6 @@
 // 支持作者提示：只有“已支持”永久抑制；暂不支持/关闭只抑制当前版本。
 // 所有状态键都带 bill. 前缀；裸键可能属于同源的其他应用，绝不读取或删除。
+// 2026-12-20 起界面只保留首页横幅入口，不再自动弹窗；这些版本/抑制工具继续兼容旧 localStorage。
 const KEY_SUPPORTED = 'bill.donate_supported'
 const KEY_SUPPORTED_VERSION = 'bill.donate_supported_version'
 const KEY_AUTO_PROMPT_VERSION = 'bill.donate_auto_prompt_version'

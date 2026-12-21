@@ -1,41 +1,68 @@
-# 部署文件（指定版本）
-# 使用已构建的固定版本镜像，适合生产环境稳定部署，不会自动升级。
+# ============================================================
+# 账单（bill）Docker 部署文件 · v0.6.0（固定版本）
+# ============================================================
+# 零基础照着做：
+#   1. 先安装 Docker Desktop（Windows / macOS）或 Docker Engine + Compose 插件（Linux），
+#      并确认终端里执行 docker version 能看到版本号。
+#   2. 打开终端，进入本文件所在目录，然后执行：
+#        docker compose up -d
+#      首次运行会自动从 Docker Hub 拉取镜像；看到 Container techfunway-bill Started 即启动成功。
+#   3. 浏览器打开 http://本机IP:8907 。首次使用按页面提示创建超级管理员；
+#      本机和 NAS 用局域网 IP，不要只试 127.0.0.1；云服务器用公网 IP 或域名。
+#   4. 查看状态：docker compose ps；持续看日志：docker compose logs -f bill；停止：docker compose down。
+#      停止只是关掉并删除容器，同级的 ./data 文件夹仍然保留，下次 up 自动继续用旧数据。
+#   5. 升级：换成本次发布的新版 docker-compose.v<版本>.yml，再执行 docker compose up -d。
+#      注意：升级前建议先停服务并复制一份 ./data 备份；不要删除 ./data。
 #
-# 用法：
-#   docker compose -f docker-compose.version.yml up -d
+# 常见问题：
+#   - 端口被占用（Bind for 0.0.0.0:8907 failed / address already in use）：
+#     把下方 ports 的左边那个 8907 改成本机空闲端口，例如 "18907:8907"，然后重新 up。
+#   - 拉镜像失败（failed to resolve reference / pull access denied / timeout）：
+#     先确认能访问 Docker Hub 且已登录 docker login；公司网络或代理环境检查 Docker 代理设置。
+#     本文件使用镜像仓库的正式标签，不要改成不存在的版本。
+#   - 启动后打不开：等 10~30 秒执行 docker compose ps 看是否 healthy/running，
+#     再执行 docker compose logs --tail=100 bill 查看具体报错。
+#   - 数据在哪里：就是本文件同级的 ./data 文件夹，里面有数据库、上传的附件和日志。
+#     首次 up 会自动创建；升级、重建容器都不用删；彻底清空重装才先 down 再手动删除 ./data。
+#     （docker compose down -v 只清理命名卷，不会删除 ./data 这种同级绑定目录。）
+#   - 之前旧版用过命名卷 techfunway-bill-data：本版不会自动读取旧卷里的数据。
+#     如需保留旧数据，升级前把旧卷中的内容复制到 ./data；不迁移的话应用会像全新安装一样看不到旧账单，
+#     但旧命名卷仍会保留，可随时再迁。具体迁移见项目 README 的 Docker 章节。
 #
-# 镜像需先构建或拉取：
-#   - 本地构建：make build-docker
-#   - 远程部署：需先将 techfunways/bill:v0.5.0 推送到镜像仓库
-#
-# 升级到新版本时，修改下方 image 版本号后重新执行：
-#   docker compose -f docker-compose.version.yml pull && \
-#   docker compose -f docker-compose.version.yml up -d
-version: '3.8'
+# 说明：配置项后面的 # 注释是给部署的人看的，不影响运行。
+# ============================================================
 services:
   bill:
-    image: techfunways/bill:v0.5.0
+    # 服务名，Compose 内部用来区分同一文件里的多个服务；一般保持 bill 不改。
+    # 改了以后 docker compose logs bill 等命令里的服务名也要跟着改。
+    image: techfunways/bill:v0.6.0 # 使用的镜像与标签；固定版本不会自动升级，拉不到时检查网络与标签是否存在。
+    # 容器名，方便 docker logs / docker restart 直接使用；同一台机器不能有两个同名容器。
     container_name: techfunway-bill
+    # 端口映射列表：冒号左边是宿主机端口（对外访问用），右边是容器内监听端口。
     ports:
-      - "8907:8907"
+      - "8907:8907" # 默认用宿主机 8907 访问；左侧被占用时只改左侧为其他空闲端口，右侧保持 8907。
+    # 数据目录挂载：冒号左边是宿主机上的目录（相对本文件所在目录），右边是容器内数据目录。
     volumes:
-      # 运行时数据/配置目录：数据库、上传文件、日志均存放于此。
-      # 持久化该目录即可在重建/升级后保留全部账号、配置与数据。
-      - techfunway-bill-data:/app/data
+      # 默认用同级相对目录 ./data 绑定到容器 /app/data，首次 up 自动创建且用户可见。
+      # ./data 里保存数据库、上传附件、日志；升级千万别删，备份就复制这个文件夹。
+      # 要彻底清空重装：先 docker compose down，再手动删除 ./data 文件夹；down -v 不会删除它。
+      # 不要改回命名卷作为默认，否则看不到数据文件，也读不到旧命名卷里的历史数据。
+      - ./data:/app/data # 宿主机同级 data 目录:容器内 /app/data，两边必须一一对应。
+    # 环境变量列表：每项都是 键=值；下面为默认开启的两项，其余为注释掉的可选项。
     environment:
-      # 日志模式：release 或 debug
+      # 日志模式：release 是日常正式运行；debug 会输出更详细的排错日志。默认 release，一般不改。
       - ENV=release
-      # 数据目录（容器内路径，需与上方 volume 挂载点一致）
+      # 容器内数据目录，必须和上面 volumes 右侧的 /app/data 完全一致；改错会读不到 ./data 里的旧数据。
       - DATA_DIR=/app/data
-      # 服务端口（修改时需同步调整上方 ports 映射）
+      # 可选：容器内监听端口，默认 8907（下面的 Dockerfile 已设置）。需要改时去掉行首 #，
+      # 并且同步修改 ports 的左右两个端口映射，否则页面打不开。
       # - PORT=8907
-      # 公开接口每分钟限流，0 表示不限
+      # 可选：公开接口每分钟限流次数，默认 20 次；0 表示不限流。对外网开放时不要设为 0，避免被刷。
       # - RATE_LIMIT=20
-      # 允许的 CORS 来源，* 表示全部
+      # 可选：允许跨站访问的来源，默认 * 表示全部；只允许自己的域名时可改成 https://你的域名。
       # - CORS_ORIGIN=*
-      # 日志保留天数，0 表示永久保留
+      # 可选：日志保留天数，默认 30 天；0 表示永久保留。设太小会更快清旧日志，设 0 会占更多磁盘。
       # - LOG_RETENTION_DAYS=30
+    # 重启策略：unless-stopped 表示容器异常退出或机器重启后自动拉起，除非你手动 docker stop/compose down。
+    # 改成 no 则每次需要手动启动；改成 always 则手动停止后机器重启也会自动拉起。默认保持 unless-stopped。
     restart: unless-stopped
-
-volumes:
-  techfunway-bill-data:
