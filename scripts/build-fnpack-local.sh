@@ -42,6 +42,38 @@ BUILD_TIME=$(date +%Y-%m-%dT%H:%M:%S)
 GIT_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 LDFLAGS="-X smallgo/server/version.Version=${VERSION} -X smallgo/server/version.BuildTime=${BUILD_TIME} -X smallgo/server/version.GitCommit=${GIT_COMMIT} -X smallgo/server/version.AppName=${APP_NAME}"
 
+# 飞牛应用中心 2026-12-21 审核驳回：统一网关入口要求 os_min_version ≥ 1.1.3100。
+# 真源是 fnpack/manifest 与 app.json 的 os_min_version；这里做构建期硬门禁，
+# 低于 1.1.3100 直接打包失败，防止下次再因旧版本声明被打回。
+check_os_min_version() {
+  python3 - "$@" <<'PY'
+import json, re, sys
+
+need = (1, 1, 3100)
+
+def value_of(path):
+    if path.endswith(".json"):
+        return json.load(open(path, encoding="utf-8"))["fnos"]["os_min_version"]
+    m = re.search(r"^os_min_version\s*=\s*(\S+)", open(path, encoding="utf-8").read(), re.M)
+    return m.group(1) if m else ""
+
+bad = False
+for path in sys.argv[1:]:
+    v = value_of(path)
+    print(f"os_min_version  {path} = {v}")
+    try:
+        ok = tuple(int(x) for x in v.split(".")) >= need
+    except ValueError:
+        ok = False
+    if not ok:
+        bad = True
+if bad:
+    sys.exit("错误：os_min_version 低于统一网关要求的 1.1.3100，飞牛上架会被审核驳回")
+PY
+}
+
+check_os_min_version app.json fnpack/manifest
+
 # 桌面主入口必须是统一网关 + type=url（新页面打开）
 python3 - <<'PY'
 import json
@@ -92,6 +124,7 @@ build_one() {
   sed "s/^platform.*/platform                   = ${FNOS_PLATFORM}/" fnpack/manifest > "${BUILD_PACK}/manifest"
   sed -i '' "s/^version.*/version                    = ${VERSION#v}/" "${BUILD_PACK}/manifest" 2>/dev/null || \
     sed -i "s/^version.*/version                    = ${VERSION#v}/" "${BUILD_PACK}/manifest"
+  check_os_min_version "${BUILD_PACK}/manifest"
   find "${BUILD_PACK}" -name '.DS_Store' -delete
 
   ( cd "${BUILD_PACK}" && fnpack_build )

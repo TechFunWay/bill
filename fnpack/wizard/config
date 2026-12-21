@@ -16,6 +16,12 @@
       },
       {
         "type": "text",
+        "field": "wizard_host",
+        "label": "监听地址（留空=仅本机+局域网 IPv4；填 0.0.0.0 = 全部地址，含 IPv6，公网可直连有暴露风险）",
+        "initValue": ""
+      },
+      {
+        "type": "text",
         "field": "wizard_rate_limit",
         "label": "公开接口限流（次/分钟，0=不限）",
         "initValue": "20",

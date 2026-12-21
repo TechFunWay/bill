@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -32,12 +33,18 @@ type Config struct {
 	GatewayPrefix string
 	// GatewayWebDir 是网关前缀版前端；WebDir 始终服务直连 TCP 端口。
 	GatewayWebDir string
+	// Host 是直连 TCP 端口的监听地址。空值表示自动限制范围：只监听本机回环
+	// 127.0.0.1 与各网卡的局域网 IPv4 地址，不监听 IPv6 全地址（飞牛应用中心
+	// 审核要求）。显式填 0.0.0.0 恢复原来的双栈监听（全部 IPv4 + IPv6 地址，
+	// 公网可达）；127.0.0.1 只允许本机。:: 仍可用，但不再作为推荐写法。
+	Host string
 }
 
 var C Config
 
 func Parse() Config {
 	flag.IntVar(&C.Port, "port", 8907, "服务监听端口（环境变量 PORT）")
+	flag.StringVar(&C.Host, "host", "", "监听地址：留空=仅本机回环+局域网 IPv4（不监听 IPv6 全地址）；0.0.0.0=全部地址（含 IPv6，公网可达）；127.0.0.1=仅本机（环境变量 HOST）")
 	flag.StringVar(&C.DataDir, "data-dir", "./data", "数据目录：数据库、上传文件、日志（环境变量 DATA_DIR）")
 	flag.StringVar(&C.WebDir, "web-dir", "./", "前端静态文件目录")
 	flag.StringVar(&C.UploadDir, "upload-dir", "", "上传文件目录（默认 <data-dir>/uploads）")
@@ -80,6 +87,9 @@ func Parse() Config {
 		if i, err := strconv.Atoi(v); err == nil {
 			C.Port = i
 		}
+	}
+	if v := os.Getenv("HOST"); v != "" {
+		C.Host = strings.TrimSpace(v)
 	}
 	if v := os.Getenv("DATA_DIR"); v != "" {
 		C.DataDir = v
@@ -196,6 +206,8 @@ func PrintHelp() {
 启动参数:
   -port int
         服务监听端口（默认 8907，环境变量 PORT）
+  -host string
+        监听地址：留空=仅本机回环+局域网 IPv4（不监听 IPv6 全地址）；0.0.0.0=全部地址（含 IPv6，公网可达）；127.0.0.1=仅本机（环境变量 HOST）
   -data-dir string
         数据目录，存放数据库、上传文件与日志（默认 "./data"，环境变量 DATA_DIR）
   -web-dir string
@@ -226,7 +238,7 @@ func PrintHelp() {
         显示本帮助
 
 环境变量:
-  PORT、DATA_DIR、DB_PATH、ENV、RATE_LIMIT、CORS_ORIGIN、LOG_RETENTION_DAYS
+  PORT、HOST、DATA_DIR、DB_PATH、ENV、RATE_LIMIT、CORS_ORIGIN、LOG_RETENTION_DAYS
   环境变量的优先级高于启动参数。
 
 示例:

@@ -12,7 +12,7 @@
     "tag_prefix": "bill"
   },
   "fnos": {
-    "os_min_version": "1.0.0",
+    "os_min_version": "1.1.3100",
     "service_port": 8907,
     "ctl_stop": true,
     "checkport": false,

@@ -91,6 +91,7 @@ start_process() {
     # environment variables; only forward them when set so defaults apply otherwise.
     local extra_args=()
     [ -n "${wizard_rate_limit}" ] && extra_args+=(-rate-limit "${wizard_rate_limit}")
+    [ -n "${wizard_host}" ] && extra_args+=(-host "${wizard_host}")
     [ -n "${wizard_cors_origin}" ] && extra_args+=(-cors-origin "${wizard_cors_origin}")
     [ -n "${wizard_log_retention_days}" ] && extra_args+=(-log-retention-days "${wizard_log_retention_days}")
 
